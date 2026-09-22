@@ -1,0 +1,5408 @@
+{
+  "@context": "https://schema.org/",
+  "kb_id": "field_transceiver_vx_900",
+  "directed": true,
+  "multigraph": false,
+  "schema_path": "references/kg_schema.json",
+  "document_profile": {
+    "document_count": 4,
+    "discovered_acronyms": {
+      "DNR": "DSP noise reducer (DNR)",
+      "VSWR": "antenna Voltage Standing Wave Ratio (VSWR)",
+      "GND": "Pin 2 (GND)",
+      "PTT": "Pin 3 (PTT)",
+      "SQL": "Pin 6 (SQL)"
+    },
+    "top_induced_concepts": [
+      {
+        "normalized": "memory channel 5",
+        "label": "Memory Channel 5",
+        "entity_type": "COMPONENT",
+        "salience_score": 26.79
+      },
+      {
+        "normalized": "degrees celsius",
+        "label": "Degrees Celsius",
+        "entity_type": "COMPONENT",
+        "salience_score": 12.372
+      },
+      {
+        "normalized": "repeater offset",
+        "label": "Repeater Offset",
+        "entity_type": "COMPONENT",
+        "salience_score": 12.179
+      },
+      {
+        "normalized": "antenna voltage standing wave ratio",
+        "label": "antenna Voltage Standing Wave Ratio",
+        "entity_type": "COMPONENT",
+        "salience_score": 10.228
+      },
+      {
+        "normalized": "dsp noise reducer dnr",
+        "label": "DSP noise reducer DNR",
+        "entity_type": "COMPONENT",
+        "salience_score": 9.82
+      },
+      {
+        "normalized": "pin 6 sql",
+        "label": "Pin 6 SQL",
+        "entity_type": "COMPONENT",
+        "salience_score": 9.32
+      },
+      {
+        "normalized": "pin 3 ptt",
+        "label": "Pin 3 PTT",
+        "entity_type": "COMPONENT",
+        "salience_score": 9.32
+      },
+      {
+        "normalized": "pin 2 gnd",
+        "label": "Pin 2 GND",
+        "entity_type": "COMPONENT",
+        "salience_score": 9.32
+      },
+      {
+        "normalized": "seat leakage helium mass spectrometer",
+        "label": "Seat Leakage Helium Mass Spectrometer",
+        "entity_type": "COMPONENT",
+        "salience_score": 9.205
+      },
+      {
+        "normalized": "rs-485 modbus rtu interface parameters",
+        "label": "RS-485 Modbus RTU Interface Parameters",
+        "entity_type": "COMPONENT",
+        "salience_score": 9.205
+      },
+      {
+        "normalized": "rear panel 6-pin mini-din rtty",
+        "label": "Rear Panel 6-Pin Mini-DIN RTTY",
+        "entity_type": "COMPONENT",
+        "salience_score": 9.205
+      },
+      {
+        "normalized": "kvo keep vein open rate",
+        "label": "KVO Keep Vein Open Rate",
+        "entity_type": "COMPONENT",
+        "salience_score": 9.205
+      },
+      {
+        "normalized": "solenoid actuator coil resistance",
+        "label": "Solenoid Actuator Coil Resistance",
+        "entity_type": "COMPONENT",
+        "salience_score": 8.838
+      },
+      {
+        "normalized": "downstream occlusion pressure calibration",
+        "label": "Downstream Occlusion Pressure Calibration",
+        "entity_type": "COMPONENT",
+        "salience_score": 8.838
+      },
+      {
+        "normalized": "-line ail detector thresholds",
+        "label": "-Line AIL Detector Thresholds",
+        "entity_type": "COMPONENT",
+        "salience_score": 8.838
+      },
+      {
+        "normalized": "dry scroll roughing pump",
+        "label": "dry scroll roughing pump",
+        "entity_type": "COMPONENT",
+        "salience_score": 8.445
+      },
+      {
+        "normalized": "vswr protection foldback",
+        "label": "VSWR Protection Foldback",
+        "entity_type": "COMPONENT",
+        "salience_score": 8.388
+      },
+      {
+        "normalized": "transmitter output ratings",
+        "label": "Transmitter Output Ratings",
+        "entity_type": "COMPONENT",
+        "salience_score": 8.388
+      },
+      {
+        "normalized": "storing repeater frequencies",
+        "label": "Storing Repeater Frequencies",
+        "entity_type": "COMPONENT",
+        "salience_score": 8.388
+      },
+      {
+        "normalized": "intended calibration scope",
+        "label": "Intended Calibration Scope",
+        "entity_type": "COMPONENT",
+        "salience_score": 8.388
+      }
+    ],
+    "discovered_methods": []
+  },
+  "nodes": [
+    {
+      "id": "fig_field_transceiver_vx900_manual_p1_1",
+      "type": "FIGURE",
+      "label": "Extracted Schematic 1 (field_transceiver_vx900_manual.pdf p.1)",
+      "chunk_ids": [],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "media_path": "media/fig_field_transceiver_vx900_manual_p1_1.png"
+    },
+    {
+      "id": "fig_field_transceiver_vx900_manual_p2_1",
+      "type": "FIGURE",
+      "label": "Extracted Schematic 1 (field_transceiver_vx900_manual.pdf p.2)",
+      "chunk_ids": [],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "media_path": "media/fig_field_transceiver_vx900_manual_p2_1.png"
+    },
+    {
+      "id": "fig_infusion_pump_sop_v4_table_4",
+      "type": "FIGURE",
+      "label": "Specification Table: Section 2.2: Ultrasonic Air-in-Line (AIL) Detector Thresholds",
+      "chunk_ids": [],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "media_path": "media/fig_infusion_pump_sop_v4_table_4.png"
+    },
+    {
+      "id": "fig_pneumatic_valve_maintenance_image1",
+      "type": "FIGURE",
+      "label": "Embedded Schematic (pneumatic_valve_maintenance.docx)",
+      "chunk_ids": [],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "media_path": "media/fig_pneumatic_valve_maintenance_image1.png"
+    },
+    {
+      "id": "doc_field_transceiver_vx900_manual_pdf",
+      "type": "DOCUMENT",
+      "label": "field_transceiver_vx900_manual.pdf",
+      "chunk_ids": [],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "sha256": "b2b38b22e5c42daabf8f309bde948fa0c78be195ad89340b9acaa5ca83a410bc"
+    },
+    {
+      "id": "sec_field_transceiver_vx900_manual_pdf_section_1_1",
+      "type": "SECTION",
+      "label": "Section 1.1",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c1"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c1"
+    },
+    {
+      "id": "sec_field_transceiver_vx900_manual_pdf_section_1_1_supply_voltage_and_transmitter_output_ratings",
+      "type": "SECTION",
+      "label": "Section 1.1: Supply Voltage and Transmitter Output Ratings",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "sec_field_transceiver_vx900_manual_pdf_section_1_2_triple_conversion_receiver_if_architecture",
+      "type": "SECTION",
+      "label": "Section 1.2: Triple-Conversion Receiver IF Architecture",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c3"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "id": "sec_field_transceiver_vx900_manual_pdf_section_3_4_repeater_offset_and_ctcss_tone_configuration",
+      "type": "SECTION",
+      "label": "Section 3.4: Repeater Offset and CTCSS Tone Configuration",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c1"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "id": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "type": "SECTION",
+      "label": "Section 4.2: Storing Repeater Frequencies into Memory Channel 5",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "sec_field_transceiver_vx900_manual_pdf_section_5_1_vswr_protection_foldback_and_thermal_cutout",
+      "type": "SECTION",
+      "label": "Section 5.1: VSWR Protection Foldback and Thermal Cutout",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c1"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "id": "sec_field_transceiver_vx900_manual_pdf_section_5_2_rear_panel_6_pin_mini_din_rtty_data_connector_pinout",
+      "type": "SECTION",
+      "label": "Section 5.2: Rear Panel 6-Pin Mini-DIN RTTY/DATA Connector Pinout",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "doc_infusion_pump_sop_v4_md",
+      "type": "DOCUMENT",
+      "label": "infusion_pump_sop_v4.md",
+      "chunk_ids": [],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "sha256": "f79553b08b8d8f178819ff6bf0448ebfb1281f9491ea4ce59dd6722c2eda9334"
+    },
+    {
+      "id": "sec_infusion_pump_sop_v4_md_section_1_1",
+      "type": "SECTION",
+      "label": "Section 1.1",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c1"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "id": "sec_infusion_pump_sop_v4_md_section_1_1_intended_calibration_scope",
+      "type": "SECTION",
+      "label": "Section 1.1: Intended Calibration Scope",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c2"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "id": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "type": "SECTION",
+      "label": "Section 2.1: Downstream Occlusion Pressure Calibration",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "type": "SECTION",
+      "label": "Section 2.2: Ultrasonic Air-in-Line (AIL) Detector Thresholds",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "sec_infusion_pump_sop_v4_md_section_3_1_kvo_keep_vein_open_rate_transition_rules",
+      "type": "SECTION",
+      "label": "Section 3.1: KVO (Keep Vein Open) Rate Transition Rules",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "doc_pneumatic_valve_maintenance_docx",
+      "type": "DOCUMENT",
+      "label": "pneumatic_valve_maintenance.docx",
+      "chunk_ids": [],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "sha256": "cca6de9ad65a0d75ef3dbbe3d5da93ee5aaacc87065ee3b5381ff1816638e2f5"
+    },
+    {
+      "id": "sec_pneumatic_valve_maintenance_docx_section_1_1",
+      "type": "SECTION",
+      "label": "Section 1.1",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c1"
+      ],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c1"
+    },
+    {
+      "id": "sec_pneumatic_valve_maintenance_docx_section_1_1_solenoid_actuator_coil_resistance_and_operating_pres",
+      "type": "SECTION",
+      "label": "Section 1.1: Solenoid Actuator Coil Resistance and Operating Pressure",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c2"
+      ],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "id": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "type": "SECTION",
+      "label": "Section 2.3: Seat Leakage Helium Mass Spectrometer Purge Procedure",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "doc_telemetry_gateway_spec_txt",
+      "type": "DOCUMENT",
+      "label": "telemetry_gateway_spec.txt",
+      "chunk_ids": [],
+      "doc_name": "telemetry_gateway_spec.txt",
+      "sha256": "97a560f9401e41b04f2a0684de8b9c874ec26098bac6863e2d24fc15808100f3"
+    },
+    {
+      "id": "sec_telemetry_gateway_spec_txt_section_1_1",
+      "type": "SECTION",
+      "label": "Section 1.1",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c1"
+      ],
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c1"
+    },
+    {
+      "id": "sec_telemetry_gateway_spec_txt_section_1_1_rs_485_modbus_rtu_interface_parameters",
+      "type": "SECTION",
+      "label": "Section 1.1: RS-485 Modbus RTU Interface Parameters",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "sec_telemetry_gateway_spec_txt_section_1_2_hardware_watchdog_timer_and_brownout_reset",
+      "type": "SECTION",
+      "label": "Section 1.2: Hardware Watchdog Timer and Brownout Reset",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c3"
+      ],
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "id": "comp_upper_right_register",
+      "type": "COMPONENT",
+      "label": "upper-right register",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "comp_display",
+      "type": "COMPONENT",
+      "label": "display",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2",
+        "field_transceiver_vx900_manual_p3_c1"
+      ],
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "comp_certified_biomedical_engineering_personnel",
+      "type": "COMPONENT",
+      "label": "certified biomedical engineering personnel",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c2"
+      ],
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "id": "comp_digital_flow_analyzer",
+      "type": "COMPONENT",
+      "label": "digital flow analyzer",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c2"
+      ],
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "id": "comp_torr",
+      "type": "COMPONENT",
+      "label": "Torr",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "comp_dry_scroll_roughing_pump",
+      "type": "COMPONENT",
+      "label": "dry scroll roughing pump",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "comp_single_bubble_limit",
+      "type": "COMPONENT",
+      "label": "Single Bubble Limit",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "spec_50_ul",
+      "type": "SPECIFICATION",
+      "label": "50 uL",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "value": "50 uL",
+      "unit": "",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "spec_5_ul",
+      "type": "SPECIFICATION",
+      "label": "+/- 5 uL",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "value": "+/- 5 uL",
+      "unit": "",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "comp_cumulative_15_min_air",
+      "type": "COMPONENT",
+      "label": "Cumulative 15-Min Air",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "spec_150_ul",
+      "type": "SPECIFICATION",
+      "label": "150 uL",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "value": "150 uL",
+      "unit": "",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "spec_10_ul",
+      "type": "SPECIFICATION",
+      "label": "+/- 10 uL",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "value": "+/- 10 uL",
+      "unit": "",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "spec_immediate_pump_halt_audio_tone_85_dba",
+      "type": "SPECIFICATION",
+      "label": "Immediate Pump Halt + Audio Tone 85 dBA",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "value": "Immediate Pump Halt + Audio Tone 85 dBA",
+      "unit": "",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "comp_ultrasonic_drive_freq",
+      "type": "COMPONENT",
+      "label": "Ultrasonic Drive Freq",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "spec_2_20_mhz",
+      "type": "SPECIFICATION",
+      "label": "2.20 MHz",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "value": "2.20 MHz",
+      "unit": "",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "spec_0_05_mhz",
+      "type": "SPECIFICATION",
+      "label": "+/- 0.05 MHz",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "value": "+/- 0.05 MHz",
+      "unit": "",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "spec_fault_code_e_409_if_transducer_open",
+      "type": "SPECIFICATION",
+      "label": "Fault Code `E-409` if transducer open",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "value": "Fault Code `E-409` if transducer open",
+      "unit": "",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "comp_solenoid_coil_winding",
+      "type": "COMPONENT",
+      "label": "Solenoid Coil Winding",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "spec_24_5_ohms_20c",
+      "type": "SPECIFICATION",
+      "label": "24.5 Ohms @ 20C",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "value": "24.5 Ohms @ 20C",
+      "unit": "",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "spec_pv12_coil_24v",
+      "type": "SPECIFICATION",
+      "label": "PV12-COIL-24V",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "value": "PV12-COIL-24V",
+      "unit": "",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "comp_stem_seal_kit",
+      "type": "COMPONENT",
+      "label": "Stem Seal Kit",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "spec_18_5_nm_bonnet_torque",
+      "type": "SPECIFICATION",
+      "label": "18.5 Nm Bonnet Torque",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "value": "18.5 Nm Bonnet Torque",
+      "unit": "",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "spec_pv12_seal_09",
+      "type": "SPECIFICATION",
+      "label": "PV12-SEAL-09",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "value": "PV12-SEAL-09",
+      "unit": "",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "comp_model_vx_900_hf_50mhz_field_transceiver",
+      "type": "COMPONENT",
+      "label": "MODEL VX-900 HF/50MHz FIELD TRANSCEIVER",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c1"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c1"
+    },
+    {
+      "id": "comp_model_vx_900",
+      "type": "COMPONENT",
+      "label": "Model VX-900",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c1",
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c1"
+    },
+    {
+      "id": "spec_900_hf",
+      "type": "SPECIFICATION",
+      "label": "900 HF",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c1"
+      ],
+      "value": "900",
+      "unit": "HF",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c1"
+    },
+    {
+      "id": "spec_50_mhz",
+      "type": "SPECIFICATION",
+      "label": "50 MHz",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c1",
+        "field_transceiver_vx900_manual_p2_c1"
+      ],
+      "value": "50",
+      "unit": "MHz",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c1"
+    },
+    {
+      "id": "comp_memory_channel_5",
+      "type": "COMPONENT",
+      "label": "Memory Channel 5",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2",
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "comp_repeater_offset",
+      "type": "COMPONENT",
+      "label": "Repeater Offset",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2",
+        "field_transceiver_vx900_manual_p2_c1"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "comp_supply_voltage",
+      "type": "COMPONENT",
+      "label": "Supply Voltage",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "comp_regulated_13",
+      "type": "COMPONENT",
+      "label": "regulated 13",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "comp_fuse_f101",
+      "type": "COMPONENT",
+      "label": "Fuse F101",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "comp_over_voltage_protection_crowbar_module",
+      "type": "COMPONENT",
+      "label": "Over-Voltage Protection Crowbar Module",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "spec_900_transceiver",
+      "type": "SPECIFICATION",
+      "label": "900 transceiver",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "value": "900",
+      "unit": "transceiver",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "spec_13_8_vdc",
+      "type": "SPECIFICATION",
+      "label": "13.8 VDC",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "value": "13.8",
+      "unit": "VDC",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "spec_23_amps",
+      "type": "SPECIFICATION",
+      "label": "23 Amps",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "value": "23",
+      "unit": "Amps",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "spec_100_watt",
+      "type": "SPECIFICATION",
+      "label": "100 Watt",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2",
+        "field_transceiver_vx900_manual_p3_c1"
+      ],
+      "value": "100",
+      "unit": "Watt",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "spec_100_watts",
+      "type": "SPECIFICATION",
+      "label": "100 Watts",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "value": "100",
+      "unit": "Watts",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "spec_160_m",
+      "type": "SPECIFICATION",
+      "label": "160 m",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "value": "160",
+      "unit": "m",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "spec_6_m",
+      "type": "SPECIFICATION",
+      "label": "6 m",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "value": "6",
+      "unit": "m",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "spec_25_watts",
+      "type": "SPECIFICATION",
+      "label": "25 Watts",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "value": "25",
+      "unit": "Watts",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "spec_15_8_vdc",
+      "type": "SPECIFICATION",
+      "label": "15.8 VDC",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "value": "15.8",
+      "unit": "VDC",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "spec_5_storage",
+      "type": "SPECIFICATION",
+      "label": "5 storage",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c2"
+      ],
+      "value": "5",
+      "unit": "storage",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "id": "comp_rf_to_dsp_signal_chain",
+      "type": "COMPONENT",
+      "label": "RF-to-DSP signal chain",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c3"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "id": "comp_triple_conversion_superheterodyne_topology",
+      "type": "COMPONENT",
+      "label": "triple-conversion superheterodyne topology",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c3"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "id": "spec_1_st",
+      "type": "SPECIFICATION",
+      "label": "1 st",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c3"
+      ],
+      "value": "1",
+      "unit": "st",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "id": "spec_69_450_mhz",
+      "type": "SPECIFICATION",
+      "label": "69.450 MHz",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c3"
+      ],
+      "value": "69.450",
+      "unit": "MHz",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "id": "spec_2_nd",
+      "type": "SPECIFICATION",
+      "label": "2 nd",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c3"
+      ],
+      "value": "2",
+      "unit": "nd",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "id": "spec_450_khz",
+      "type": "SPECIFICATION",
+      "label": "450 kHz",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c3"
+      ],
+      "value": "450",
+      "unit": "kHz",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "id": "spec_3_rd",
+      "type": "SPECIFICATION",
+      "label": "3 rd",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c3"
+      ],
+      "value": "3",
+      "unit": "rd",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "id": "spec_24_khz",
+      "type": "SPECIFICATION",
+      "label": "24 kHz",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c3"
+      ],
+      "value": "24",
+      "unit": "kHz",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "id": "warn_and_3rd_if_at_24_khz_feeding_the_32_bit",
+      "type": "WARNING",
+      "label": "and 3rd IF at 24 kHz feeding the 32-bit",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p1_c3"
+      ],
+      "condition": "at 450 kHz",
+      "severity": "HIGH",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 1,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "id": "comp_standard_29_mhz_fm",
+      "type": "COMPONENT",
+      "label": "Standard 29 MHz FM",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c1"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "id": "comp_menu_mode_08_12",
+      "type": "COMPONENT",
+      "label": "Menu Mode 08-12",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c1"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "id": "param_menu_mode_08_12",
+      "type": "PARAMETER",
+      "label": "Menu Mode 08-12",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c1"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "id": "param_tone",
+      "type": "PARAMETER",
+      "label": "[TONE]",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c1"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "id": "spec_88_5_hz",
+      "type": "SPECIFICATION",
+      "label": "88.5 Hz",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c1"
+      ],
+      "value": "88.5",
+      "unit": "Hz",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "id": "spec_29_mhz",
+      "type": "SPECIFICATION",
+      "label": "29 MHz",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c1"
+      ],
+      "value": "29",
+      "unit": "MHz",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "id": "spec_100_khz",
+      "type": "SPECIFICATION",
+      "label": "100 kHz",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c1"
+      ],
+      "value": "100",
+      "unit": "kHz",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "id": "spec_1_70_mhz",
+      "type": "SPECIFICATION",
+      "label": "1.70 MHz",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c1"
+      ],
+      "value": "1.70",
+      "unit": "MHz",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "id": "comp_main_vfo_dial",
+      "type": "COMPONENT",
+      "label": "main VFO dial",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "comp_memory_channel_5_write_state",
+      "type": "COMPONENT",
+      "label": "Memory Channel 5 Write State",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "comp_memory_channel_05",
+      "type": "COMPONENT",
+      "label": "Memory Channel 05",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "comp_lcd",
+      "type": "COMPONENT",
+      "label": "LCD",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "comp_memory_channel_number_flashes",
+      "type": "COMPONENT",
+      "label": "memory channel number flashes",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "comp_following_mandatory_five_step_calibration",
+      "type": "COMPONENT",
+      "label": "following mandatory five-step calibration",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "comp_double_confirmation_beep_sounds",
+      "type": "COMPONENT",
+      "label": "double confirmation beep sounds",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "param_v_m",
+      "type": "PARAMETER",
+      "label": "[V/M]",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "param_mw",
+      "type": "PARAMETER",
+      "label": "[MW]",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "param_multi",
+      "type": "PARAMETER",
+      "label": "[MULTI]",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "spec_53_450_mhz",
+      "type": "SPECIFICATION",
+      "label": "53.450 MHz",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "value": "53.450",
+      "unit": "MHz",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "spec_10_seconds",
+      "type": "SPECIFICATION",
+      "label": "10 seconds",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "value": "10",
+      "unit": "seconds",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "spec_2_0_seconds",
+      "type": "SPECIFICATION",
+      "label": "2.0 seconds",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "value": "2.0",
+      "unit": "seconds",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "spec_5_now",
+      "type": "SPECIFICATION",
+      "label": "5 now",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "value": "5",
+      "unit": "now",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "spec_5_write",
+      "type": "SPECIFICATION",
+      "label": "5 Write",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "value": "5",
+      "unit": "Write",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_1",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 1: Select VFO Mode by pressing the [V/M] key once so 'VFO-A' appears on the",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "step_index": 1,
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_2",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 2: Tune the main VFO dial to the target repeater output frequency (for exam",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "step_index": 2,
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_3",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 3: Momentarily press the [MW] (Memory Write) key; the memory channel number",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "step_index": 3,
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_4",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 4: Within 10 seconds, rotate the [MULTI] function knob to select Memory Cha",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "step_index": 4,
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_5",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 5: Press and hold the [MW] key for 2",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p2_c2"
+      ],
+      "step_index": 5,
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 2,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "id": "comp_degrees_celsius",
+      "type": "COMPONENT",
+      "label": "Degrees Celsius",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c1",
+        "pneumatic_valve_maintenance_p1_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "id": "comp_antenna_voltage_standing_wave_ratio",
+      "type": "COMPONENT",
+      "label": "antenna Voltage Standing Wave Ratio",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c1"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "id": "comp_thermal_cutout",
+      "type": "COMPONENT",
+      "label": "Thermal Cutout",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c1"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "id": "comp_voltage_standing_wave_ratio",
+      "type": "COMPONENT",
+      "label": "Voltage Standing Wave Ratio",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c1"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "id": "comp_thermal_cutout_relay",
+      "type": "COMPONENT",
+      "label": "Thermal Cutout Relay",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c1"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "id": "spec_35_watts",
+      "type": "SPECIFICATION",
+      "label": "35 Watts",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c1"
+      ],
+      "value": "35",
+      "unit": "Watts",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "id": "spec_75_degrees_celsius",
+      "type": "SPECIFICATION",
+      "label": "75 Degrees Celsius",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c1"
+      ],
+      "value": "75",
+      "unit": "Degrees Celsius",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "id": "spec_40_mm",
+      "type": "SPECIFICATION",
+      "label": "40 mm",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c1"
+      ],
+      "value": "40",
+      "unit": "mm",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "id": "spec_4200_rpm",
+      "type": "SPECIFICATION",
+      "label": "4200 RPM",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c1"
+      ],
+      "value": "4200",
+      "unit": "RPM",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "id": "spec_90_degrees_celsius",
+      "type": "SPECIFICATION",
+      "label": "90 Degrees Celsius",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c1"
+      ],
+      "value": "90",
+      "unit": "Degrees Celsius",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "id": "comp_data_out_9600",
+      "type": "COMPONENT",
+      "label": "DATA OUT 9600",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "comp_data_out_1200",
+      "type": "COMPONENT",
+      "label": "DATA OUT 1200",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "comp_pin_6",
+      "type": "COMPONENT",
+      "label": "Pin 6",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "comp_pin_5",
+      "type": "COMPONENT",
+      "label": "Pin 5",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "comp_pin_4",
+      "type": "COMPONENT",
+      "label": "Pin 4",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "comp_pin_3",
+      "type": "COMPONENT",
+      "label": "Pin 3",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "comp_pin_2",
+      "type": "COMPONENT",
+      "label": "Pin 2",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "comp_pin_1",
+      "type": "COMPONENT",
+      "label": "Pin 1",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "comp_fixed_9600",
+      "type": "COMPONENT",
+      "label": "Fixed 9600",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "comp_de_emphasized_1200",
+      "type": "COMPONENT",
+      "label": "De-emphasized 1200",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "spec_10_kohm",
+      "type": "SPECIFICATION",
+      "label": "10 kOhm",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "value": "10",
+      "unit": "kOhm",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "spec_100_mvrms",
+      "type": "SPECIFICATION",
+      "label": "100 mVrms",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "value": "100",
+      "unit": "mVrms",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "spec_16_vdc",
+      "type": "SPECIFICATION",
+      "label": "16 VDC",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "value": "16",
+      "unit": "VDC",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "spec_20_ma",
+      "type": "SPECIFICATION",
+      "label": "20 mA",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "value": "20",
+      "unit": "mA",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "spec_9600_bps",
+      "type": "SPECIFICATION",
+      "label": "9600 bps",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "value": "9600",
+      "unit": "bps",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "spec_500_mvrms",
+      "type": "SPECIFICATION",
+      "label": "500 mVrms",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "value": "500",
+      "unit": "mVrms",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "spec_1200_bps",
+      "type": "SPECIFICATION",
+      "label": "1200 bps",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "value": "1200",
+      "unit": "bps",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "spec_300_mvrms",
+      "type": "SPECIFICATION",
+      "label": "300 mVrms",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "value": "300",
+      "unit": "mVrms",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "spec_5_v",
+      "type": "SPECIFICATION",
+      "label": "5 V",
+      "chunk_ids": [
+        "field_transceiver_vx900_manual_p3_c2"
+      ],
+      "value": "5",
+      "unit": "V",
+      "doc_name": "field_transceiver_vx900_manual.pdf",
+      "page_number": 3,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "id": "comp_model_vp_900_volumetric_infusion_pump",
+      "type": "COMPONENT",
+      "label": "Model VP-900 Volumetric Infusion Pump",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c1",
+        "infusion_pump_sop_v4_p1_c2"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "id": "comp_model_vp_900_volumetric_infusion",
+      "type": "COMPONENT",
+      "label": "Model VP-900 Volumetric Infusion",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c1",
+        "infusion_pump_sop_v4_p1_c2"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "id": "comp_model_vp_900",
+      "type": "COMPONENT",
+      "label": "Model VP-900",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c1",
+        "infusion_pump_sop_v4_p1_c2",
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "id": "comp_sop_vp900_v4",
+      "type": "COMPONENT",
+      "label": "SOP-VP900-V4",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c1"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "id": "comp_biomedical_engineering_maintenance_protocol",
+      "type": "COMPONENT",
+      "label": "Biomedical Engineering Maintenance Protocol",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c1"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "id": "comp_standard_operating_procedure",
+      "type": "COMPONENT",
+      "label": "Standard Operating Procedure",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c1"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "id": "spec_900_volumetric",
+      "type": "SPECIFICATION",
+      "label": "900 Volumetric",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c1",
+        "infusion_pump_sop_v4_p1_c2"
+      ],
+      "value": "900",
+      "unit": "Volumetric",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "id": "spec_24_vdc",
+      "type": "SPECIFICATION",
+      "label": "24 VDC",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c2"
+      ],
+      "value": "24",
+      "unit": "VDC",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "id": "spec_12_months",
+      "type": "SPECIFICATION",
+      "label": "12 months",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c2"
+      ],
+      "value": "12",
+      "unit": "months",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "id": "warn_low_occlusion_alarm_triggers",
+      "type": "WARNING",
+      "label": "Low Occlusion Alarm triggers",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "severity": "HIGH",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "warn_high_occlusion_alarm_triggers",
+      "type": "WARNING",
+      "label": "High Occlusion Alarm triggers",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "severity": "HIGH",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "comp_vp_900_unit",
+      "type": "COMPONENT",
+      "label": "VP-900 unit",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "comp_emergency_bolus_relief_clutch",
+      "type": "COMPONENT",
+      "label": "Emergency Bolus Relief Clutch",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "comp_test_administration_set",
+      "type": "COMPONENT",
+      "label": "test administration set",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "comp_service_access_code",
+      "type": "COMPONENT",
+      "label": "Service Access Code",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "param_menu",
+      "type": "PARAMETER",
+      "label": "[MENU]",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "param_silence",
+      "type": "PARAMETER",
+      "label": "[SILENCE]",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "param_7742",
+      "type": "PARAMETER",
+      "label": "7742",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "param_0x04a0",
+      "type": "PARAMETER",
+      "label": "0x04A0",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "spec_900_unit",
+      "type": "SPECIFICATION",
+      "label": "900 unit",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "value": "900",
+      "unit": "unit",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "spec_125_ml_hr",
+      "type": "SPECIFICATION",
+      "label": "125 mL/hr",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "value": "125",
+      "unit": "mL/hr",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "spec_0_0_psi",
+      "type": "SPECIFICATION",
+      "label": "0.0 psi",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "value": "0.0",
+      "unit": "psi",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "spec_11_5_psi",
+      "type": "SPECIFICATION",
+      "label": "11.5 psi",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "value": "11.5",
+      "unit": "psi",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "spec_0_5_psi",
+      "type": "SPECIFICATION",
+      "label": "0.5 psi",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "value": "0.5",
+      "unit": "psi",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "spec_595_mmhg",
+      "type": "SPECIFICATION",
+      "label": "595 mmHg",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "value": "595",
+      "unit": "mmHg",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "spec_5_2_psi",
+      "type": "SPECIFICATION",
+      "label": "5.2 psi",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "value": "5.2",
+      "unit": "psi",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "spec_0_4_psi",
+      "type": "SPECIFICATION",
+      "label": "0.4 psi",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "value": "0.4",
+      "unit": "psi",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "spec_269_mmhg",
+      "type": "SPECIFICATION",
+      "label": "269 mmHg",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "value": "269",
+      "unit": "mmHg",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "spec_14_0_psi",
+      "type": "SPECIFICATION",
+      "label": "14.0 psi",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "value": "14.0",
+      "unit": "psi",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_1",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 1: Enter Service Mode by holding `[MENU]` + `[SILENCE]` while powering on t",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "step_index": 1,
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_2",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 2: Prime a test administration set with sterile 0",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "step_index": 2,
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_3",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 3: Close the downstream precision stopcock at `0",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "step_index": 3,
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_4",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 4: Verify that the High Occlusion Alarm triggers at `11",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "step_index": 4,
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_5",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 5: Verify that the Low Occlusion Alarm triggers at `5",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "step_index": 5,
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_6",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 6: If downstream line pressure exceeds `14",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c3"
+      ],
+      "step_index": 6,
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "id": "warn_immediate_pump_halt",
+      "type": "WARNING",
+      "label": "Immediate Pump Halt",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "severity": "HIGH",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "comp_dual_channel_2",
+      "type": "COMPONENT",
+      "label": "dual-channel 2",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "comp_audio_tone_85",
+      "type": "COMPONENT",
+      "label": "Audio Tone 85",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "param_register_id",
+      "type": "PARAMETER",
+      "label": "Register ID",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "param_ail_single_ul",
+      "type": "PARAMETER",
+      "label": "AIL_SINGLE_UL",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "param_ail_cumul_ul",
+      "type": "PARAMETER",
+      "label": "AIL_CUMUL_UL",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "param_ail_osc_mhz",
+      "type": "PARAMETER",
+      "label": "AIL_OSC_MHZ",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "param_e_409",
+      "type": "PARAMETER",
+      "label": "E-409",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "spec_2_2_mhz",
+      "type": "SPECIFICATION",
+      "label": "2.2 MHz",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "value": "2.2",
+      "unit": "MHz",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "spec_85_dba",
+      "type": "SPECIFICATION",
+      "label": "85 dBA",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c4"
+      ],
+      "value": "85",
+      "unit": "dBA",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "id": "comp_model_vp_900_automatically_transitions",
+      "type": "COMPONENT",
+      "label": "Model VP-900 automatically transitions",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "comp_programmed_primary_volume",
+      "type": "COMPONENT",
+      "label": "programmed primary Volume",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "comp_kvo_rate_defaults",
+      "type": "COMPONENT",
+      "label": "KVO rate defaults",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "comp_volume_to_be_infused",
+      "type": "COMPONENT",
+      "label": "Volume To Be Infused",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "param_vtbi",
+      "type": "PARAMETER",
+      "label": "VTBI",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "param_kvo",
+      "type": "PARAMETER",
+      "label": "KVO",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "param_lifepo4",
+      "type": "PARAMETER",
+      "label": "LiFePO4",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "param_for",
+      "type": "PARAMETER",
+      "label": "for",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "spec_0_0_ml",
+      "type": "SPECIFICATION",
+      "label": "0.0 mL",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "value": "0.0",
+      "unit": "mL",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "spec_900_automatically",
+      "type": "SPECIFICATION",
+      "label": "900 automatically",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "value": "900",
+      "unit": "automatically",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "spec_10_0_ml_hr",
+      "type": "SPECIFICATION",
+      "label": "10.0 mL/hr",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "value": "10.0",
+      "unit": "mL/hr",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "spec_3_0_ml_hr",
+      "type": "SPECIFICATION",
+      "label": "3.0 mL/hr",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "value": "3.0",
+      "unit": "mL/hr",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "spec_1_0_ml_hr",
+      "type": "SPECIFICATION",
+      "label": "1.0 mL/hr",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "value": "1.0",
+      "unit": "mL/hr",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "spec_12_8_vdc",
+      "type": "SPECIFICATION",
+      "label": "12.8 VDC",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "value": "12.8",
+      "unit": "VDC",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "spec_4400_mah",
+      "type": "SPECIFICATION",
+      "label": "4400 mAh",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "value": "4400",
+      "unit": "mAh",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "spec_25_ml_hr",
+      "type": "SPECIFICATION",
+      "label": "25 mL/hr",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "value": "25",
+      "unit": "mL/hr",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "spec_9_5_hours",
+      "type": "SPECIFICATION",
+      "label": "9.5 hours",
+      "chunk_ids": [
+        "infusion_pump_sop_v4_p1_c5"
+      ],
+      "value": "9.5",
+      "unit": "hours",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "id": "comp_series_pv_12_proportional_solenoid_valve",
+      "type": "COMPONENT",
+      "label": "Series PV-12 Proportional Solenoid Valve",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c1",
+        "pneumatic_valve_maintenance_p1_c2"
+      ],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c1"
+    },
+    {
+      "id": "comp_series_pv_12",
+      "type": "COMPONENT",
+      "label": "Series PV-12",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c1",
+        "pneumatic_valve_maintenance_p1_c2"
+      ],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c1"
+    },
+    {
+      "id": "spec_12_proportional",
+      "type": "SPECIFICATION",
+      "label": "12 Proportional",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c1",
+        "pneumatic_valve_maintenance_p1_c2"
+      ],
+      "value": "12",
+      "unit": "Proportional",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c1"
+    },
+    {
+      "id": "comp_nominal_coil_winding_resistance",
+      "type": "COMPONENT",
+      "label": "nominal coil winding resistance",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c2"
+      ],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "id": "comp_internal_valve_seat_schematic",
+      "type": "COMPONENT",
+      "label": "internal valve seat schematic",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c2"
+      ],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "id": "spec_24_5_ohms",
+      "type": "SPECIFICATION",
+      "label": "24.5 Ohms",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c2",
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "value": "24.5",
+      "unit": "Ohms",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "id": "spec_0_8_ohms",
+      "type": "SPECIFICATION",
+      "label": "0.8 Ohms",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c2"
+      ],
+      "value": "0.8",
+      "unit": "Ohms",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "id": "spec_20_degrees_celsius",
+      "type": "SPECIFICATION",
+      "label": "20 Degrees Celsius",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c2"
+      ],
+      "value": "20",
+      "unit": "Degrees Celsius",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "id": "spec_350_psig",
+      "type": "SPECIFICATION",
+      "label": "350 PSIG",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c2"
+      ],
+      "value": "350",
+      "unit": "PSIG",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "id": "spec_1200_hz",
+      "type": "SPECIFICATION",
+      "label": "1200 Hz",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c2"
+      ],
+      "value": "1200",
+      "unit": "Hz",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "id": "comp_upstream_pv_12_inlet_port",
+      "type": "COMPONENT",
+      "label": "upstream PV-12 inlet port",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "comp_bonnet_nut_to_18",
+      "type": "COMPONENT",
+      "label": "bonnet nut to 18",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "comp_part_number_pv12_seal_09",
+      "type": "COMPONENT",
+      "label": "Part Number PV12-SEAL-09",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "param_part_number_pv12_seal_09",
+      "type": "PARAMETER",
+      "label": "Part Number PV12-SEAL-09",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "spec_3_torr",
+      "type": "SPECIFICATION",
+      "label": "3 Torr",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "value": "3",
+      "unit": "Torr",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "spec_12_inlet",
+      "type": "SPECIFICATION",
+      "label": "12 inlet",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "value": "12",
+      "unit": "inlet",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "spec_100_psig",
+      "type": "SPECIFICATION",
+      "label": "100 PSIG",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "value": "100",
+      "unit": "PSIG",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "spec_6_std",
+      "type": "SPECIFICATION",
+      "label": "6 std",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "value": "6",
+      "unit": "std",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "spec_18_5_nm",
+      "type": "SPECIFICATION",
+      "label": "18.5 Nm",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "value": "18.5",
+      "unit": "Nm",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "spec_20_c",
+      "type": "SPECIFICATION",
+      "label": "20 C",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "value": "20",
+      "unit": "C",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "spec_24_v",
+      "type": "SPECIFICATION",
+      "label": "24 V",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "value": "24",
+      "unit": "V",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_1",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 1: Evacuate the downstream test manifold to 5",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "step_index": 1,
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_2",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 2: Pressurize the upstream PV-12 inlet port with 100 PSIG Helium tracer gas",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "step_index": 2,
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_3",
+      "type": "PROCEDURE_STEP",
+      "label": "Step 3: Verify that internal PTFE seat leakage does not exceed 1",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "step_index": 3,
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "warn_replace_the_stem_seal_kit_part_number_pv12_seal_09_and_t",
+      "type": "WARNING",
+      "label": "replace the stem seal kit (Part Number PV12-SEAL-09) and t",
+      "chunk_ids": [
+        "pneumatic_valve_maintenance_p1_c3"
+      ],
+      "condition": "leakage exceeds tolerance",
+      "severity": "HIGH",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "id": "comp_model_tg_400_industrial_telemetry_gateway",
+      "type": "COMPONENT",
+      "label": "MODEL TG-400 INDUSTRIAL TELEMETRY GATEWAY",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c1"
+      ],
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c1"
+    },
+    {
+      "id": "comp_spec_tg400_rev2",
+      "type": "COMPONENT",
+      "label": "SPEC-TG400-REV2",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c1"
+      ],
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c1"
+    },
+    {
+      "id": "spec_400_industrial",
+      "type": "SPECIFICATION",
+      "label": "400 INDUSTRIAL",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c1"
+      ],
+      "value": "400",
+      "unit": "INDUSTRIAL",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c1"
+    },
+    {
+      "id": "comp_port_b",
+      "type": "COMPONENT",
+      "label": "Port B",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "comp_model_tg_400_telemetry_gateway",
+      "type": "COMPONENT",
+      "label": "Model TG-400 Telemetry Gateway",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "comp_switchable_120_ohm",
+      "type": "COMPONENT",
+      "label": "Switchable 120 Ohm",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "comp_dip_switch_sw2_1",
+      "type": "COMPONENT",
+      "label": "DIP Switch SW2-1",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "param_dip_switch_sw2_1",
+      "type": "PARAMETER",
+      "label": "DIP Switch SW2-1",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "spec_400_telemetry",
+      "type": "SPECIFICATION",
+      "label": "400 Telemetry",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "value": "400",
+      "unit": "Telemetry",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "spec_485_half_duplex",
+      "type": "SPECIFICATION",
+      "label": "485 half-duplex",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "value": "485",
+      "unit": "half-duplex",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "spec_115200_bps",
+      "type": "SPECIFICATION",
+      "label": "115200 bps",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "value": "115200",
+      "unit": "bps",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "spec_8_data",
+      "type": "SPECIFICATION",
+      "label": "8 data",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "value": "8",
+      "unit": "data",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "spec_1_stop",
+      "type": "SPECIFICATION",
+      "label": "1 stop",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "value": "1",
+      "unit": "stop",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "spec_120_ohm",
+      "type": "SPECIFICATION",
+      "label": "120 Ohm",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "value": "120",
+      "unit": "Ohm",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "spec_2500_vrms",
+      "type": "SPECIFICATION",
+      "label": "2500 Vrms",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "value": "2500",
+      "unit": "Vrms",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "spec_60_seconds",
+      "type": "SPECIFICATION",
+      "label": "60 seconds",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c2"
+      ],
+      "value": "60",
+      "unit": "seconds",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "id": "comp_internal_3",
+      "type": "COMPONENT",
+      "label": "internal 3",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c3"
+      ],
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "id": "comp_reset_cause_code_0x7e",
+      "type": "COMPONENT",
+      "label": "Reset Cause Code 0x7E",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c3"
+      ],
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "id": "warn_reset_cause_code_0x7e",
+      "type": "WARNING",
+      "label": "Reset Cause Code 0x7E",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c3"
+      ],
+      "severity": "HIGH",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "id": "spec_1500_ms",
+      "type": "SPECIFICATION",
+      "label": "1500 ms",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c3"
+      ],
+      "value": "1500",
+      "unit": "ms",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "id": "spec_1_5_seconds",
+      "type": "SPECIFICATION",
+      "label": "1.5 seconds",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c3"
+      ],
+      "value": "1.5",
+      "unit": "seconds",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "id": "spec_250_ms",
+      "type": "SPECIFICATION",
+      "label": "250 ms",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c3"
+      ],
+      "value": "250",
+      "unit": "ms",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "id": "spec_3_3_vdc",
+      "type": "SPECIFICATION",
+      "label": "3.3 VDC",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c3"
+      ],
+      "value": "3.3",
+      "unit": "VDC",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "id": "spec_2_92_vdc",
+      "type": "SPECIFICATION",
+      "label": "2.92 VDC",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c3"
+      ],
+      "value": "2.92",
+      "unit": "VDC",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "id": "spec_485_port",
+      "type": "SPECIFICATION",
+      "label": "485 port",
+      "chunk_ids": [
+        "telemetry_gateway_spec_p1_c3"
+      ],
+      "value": "485",
+      "unit": "port",
+      "doc_name": "telemetry_gateway_spec.txt",
+      "page_number": 1,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    }
+  ],
+  "links": [
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_1_1",
+      "target": "doc_field_transceiver_vx900_manual_pdf",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c1"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_1_1",
+      "target": "fig_field_transceiver_vx900_manual_p1_1",
+      "relation": "DEPICTED_IN",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c1"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_1_1_supply_voltage_and_transmitter_output_ratings",
+      "target": "doc_field_transceiver_vx900_manual_pdf",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_1_1_supply_voltage_and_transmitter_output_ratings",
+      "target": "fig_field_transceiver_vx900_manual_p1_1",
+      "relation": "DEPICTED_IN",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_1_2_triple_conversion_receiver_if_architecture",
+      "target": "doc_field_transceiver_vx900_manual_pdf",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_1_2_triple_conversion_receiver_if_architecture",
+      "target": "fig_field_transceiver_vx900_manual_p1_1",
+      "relation": "DEPICTED_IN",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_3_4_repeater_offset_and_ctcss_tone_configuration",
+      "target": "doc_field_transceiver_vx900_manual_pdf",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_3_4_repeater_offset_and_ctcss_tone_configuration",
+      "target": "fig_field_transceiver_vx900_manual_p2_1",
+      "relation": "DEPICTED_IN",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "target": "doc_field_transceiver_vx900_manual_pdf",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "target": "fig_field_transceiver_vx900_manual_p2_1",
+      "relation": "DEPICTED_IN",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_5_1_vswr_protection_foldback_and_thermal_cutout",
+      "target": "doc_field_transceiver_vx900_manual_pdf",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_5_2_rear_panel_6_pin_mini_din_rtty_data_connector_pinout",
+      "target": "doc_field_transceiver_vx900_manual_pdf",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "sec_infusion_pump_sop_v4_md_section_1_1",
+      "target": "doc_infusion_pump_sop_v4_md",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "source": "sec_infusion_pump_sop_v4_md_section_1_1_intended_calibration_scope",
+      "target": "doc_infusion_pump_sop_v4_md",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "source": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "target": "doc_infusion_pump_sop_v4_md",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "target": "doc_infusion_pump_sop_v4_md",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "target": "fig_infusion_pump_sop_v4_table_4",
+      "relation": "DEPICTED_IN",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "sec_infusion_pump_sop_v4_md_section_3_1_kvo_keep_vein_open_rate_transition_rules",
+      "target": "doc_infusion_pump_sop_v4_md",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "sec_pneumatic_valve_maintenance_docx_section_1_1",
+      "target": "doc_pneumatic_valve_maintenance_docx",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c1"
+    },
+    {
+      "source": "sec_pneumatic_valve_maintenance_docx_section_1_1",
+      "target": "fig_pneumatic_valve_maintenance_image1",
+      "relation": "DEPICTED_IN",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c1"
+    },
+    {
+      "source": "sec_pneumatic_valve_maintenance_docx_section_1_1_solenoid_actuator_coil_resistance_and_operating_pres",
+      "target": "doc_pneumatic_valve_maintenance_docx",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "sec_pneumatic_valve_maintenance_docx_section_1_1_solenoid_actuator_coil_resistance_and_operating_pres",
+      "target": "fig_pneumatic_valve_maintenance_image1",
+      "relation": "DEPICTED_IN",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "target": "doc_pneumatic_valve_maintenance_docx",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "target": "fig_pneumatic_valve_maintenance_image1",
+      "relation": "DEPICTED_IN",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "sec_telemetry_gateway_spec_txt_section_1_1",
+      "target": "doc_telemetry_gateway_spec_txt",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "telemetry_gateway_spec_p1_c1"
+    },
+    {
+      "source": "sec_telemetry_gateway_spec_txt_section_1_1_rs_485_modbus_rtu_interface_parameters",
+      "target": "doc_telemetry_gateway_spec_txt",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "sec_telemetry_gateway_spec_txt_section_1_2_hardware_watchdog_timer_and_brownout_reset",
+      "target": "doc_telemetry_gateway_spec_txt",
+      "relation": "PART_OF",
+      "weight": 0.75,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "source": "comp_upper_right_register",
+      "target": "comp_display",
+      "relation": "PART_OF",
+      "weight": 0.9,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_certified_biomedical_engineering_personnel",
+      "target": "comp_digital_flow_analyzer",
+      "relation": "USES",
+      "weight": 0.88,
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "source": "comp_torr",
+      "target": "comp_dry_scroll_roughing_pump",
+      "relation": "USES",
+      "weight": 0.88,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_single_bubble_limit",
+      "target": "spec_50_ul",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_single_bubble_limit",
+      "target": "spec_5_ul",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_cumulative_15_min_air",
+      "target": "spec_150_ul",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_cumulative_15_min_air",
+      "target": "spec_10_ul",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_cumulative_15_min_air",
+      "target": "spec_immediate_pump_halt_audio_tone_85_dba",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_ultrasonic_drive_freq",
+      "target": "spec_2_20_mhz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_ultrasonic_drive_freq",
+      "target": "spec_0_05_mhz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_ultrasonic_drive_freq",
+      "target": "spec_fault_code_e_409_if_transducer_open",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_solenoid_coil_winding",
+      "target": "spec_24_5_ohms_20c",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_solenoid_coil_winding",
+      "target": "spec_pv12_coil_24v",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_stem_seal_kit",
+      "target": "spec_18_5_nm_bonnet_torque",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_stem_seal_kit",
+      "target": "spec_pv12_seal_09",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_model_vx_900_hf_50mhz_field_transceiver",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_1_1",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c1"
+    },
+    {
+      "source": "comp_model_vx_900",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_1_1",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c1"
+    },
+    {
+      "source": "comp_model_vx_900_hf_50mhz_field_transceiver",
+      "target": "spec_900_hf",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c1"
+    },
+    {
+      "source": "comp_model_vx_900_hf_50mhz_field_transceiver",
+      "target": "spec_50_mhz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c1"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_1_1_supply_voltage_and_transmitter_output_ratings",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_repeater_offset",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_1_1_supply_voltage_and_transmitter_output_ratings",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_supply_voltage",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_1_1_supply_voltage_and_transmitter_output_ratings",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_regulated_13",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_1_1_supply_voltage_and_transmitter_output_ratings",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_model_vx_900",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_1_1_supply_voltage_and_transmitter_output_ratings",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_fuse_f101",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_1_1_supply_voltage_and_transmitter_output_ratings",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_over_voltage_protection_crowbar_module",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_1_1_supply_voltage_and_transmitter_output_ratings",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_900_transceiver",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_13_8_vdc",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_23_amps",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_100_watt",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_100_watts",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_160_m",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_6_m",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_25_watts",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_15_8_vdc",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_5_storage",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_1_1_supply_voltage_and_transmitter_output_ratings",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_3_4_repeater_offset_and_ctcss_tone_configuration",
+      "relation": "REFERENCES",
+      "weight": 0.9,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_1_1_supply_voltage_and_transmitter_output_ratings",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "REFERENCES",
+      "weight": 0.9,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c2"
+    },
+    {
+      "source": "comp_rf_to_dsp_signal_chain",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_1_2_triple_conversion_receiver_if_architecture",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "source": "comp_triple_conversion_superheterodyne_topology",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_1_2_triple_conversion_receiver_if_architecture",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "source": "comp_rf_to_dsp_signal_chain",
+      "target": "spec_1_st",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "source": "comp_rf_to_dsp_signal_chain",
+      "target": "spec_69_450_mhz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "source": "comp_rf_to_dsp_signal_chain",
+      "target": "spec_2_nd",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "source": "comp_rf_to_dsp_signal_chain",
+      "target": "spec_450_khz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "source": "comp_rf_to_dsp_signal_chain",
+      "target": "spec_3_rd",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "source": "comp_rf_to_dsp_signal_chain",
+      "target": "spec_24_khz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "source": "comp_rf_to_dsp_signal_chain",
+      "target": "warn_and_3rd_if_at_24_khz_feeding_the_32_bit",
+      "relation": "TRIGGERS",
+      "weight": 0.9,
+      "chunk_id": "field_transceiver_vx900_manual_p1_c3"
+    },
+    {
+      "source": "comp_repeater_offset",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_3_4_repeater_offset_and_ctcss_tone_configuration",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "source": "comp_standard_29_mhz_fm",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_3_4_repeater_offset_and_ctcss_tone_configuration",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "source": "comp_menu_mode_08_12",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_3_4_repeater_offset_and_ctcss_tone_configuration",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "source": "param_menu_mode_08_12",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_3_4_repeater_offset_and_ctcss_tone_configuration",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "source": "param_tone",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_3_4_repeater_offset_and_ctcss_tone_configuration",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "source": "comp_repeater_offset",
+      "target": "spec_88_5_hz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "source": "comp_repeater_offset",
+      "target": "spec_29_mhz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "source": "comp_repeater_offset",
+      "target": "spec_100_khz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "source": "comp_repeater_offset",
+      "target": "spec_50_mhz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "source": "comp_repeater_offset",
+      "target": "spec_1_70_mhz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c1"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_upper_right_register",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_display",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_main_vfo_dial",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_memory_channel_5_write_state",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_memory_channel_05",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_lcd",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_memory_channel_number_flashes",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_following_mandatory_five_step_calibration",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_double_confirmation_beep_sounds",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "param_v_m",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "param_mw",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "param_multi",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_53_450_mhz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_10_seconds",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_2_0_seconds",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_5_now",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_memory_channel_5",
+      "target": "spec_5_write",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_1",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_1",
+      "target": "comp_memory_channel_5",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_1",
+      "target": "comp_upper_right_register",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_1",
+      "target": "comp_display",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_2",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_2",
+      "target": "comp_memory_channel_5",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_2",
+      "target": "comp_upper_right_register",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_2",
+      "target": "comp_display",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_2",
+      "target": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_1",
+      "relation": "REQUIRES",
+      "weight": 0.95,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_3",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_3",
+      "target": "comp_memory_channel_5",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_3",
+      "target": "comp_upper_right_register",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_3",
+      "target": "comp_display",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_3",
+      "target": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_2",
+      "relation": "REQUIRES",
+      "weight": 0.95,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_4",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_4",
+      "target": "comp_memory_channel_5",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_4",
+      "target": "comp_upper_right_register",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_4",
+      "target": "comp_display",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_4",
+      "target": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_3",
+      "relation": "REQUIRES",
+      "weight": 0.95,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_5",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_5",
+      "target": "comp_memory_channel_5",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_5",
+      "target": "comp_upper_right_register",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_5",
+      "target": "comp_display",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_5",
+      "target": "step_field_transceiver_vx900_manual_pdf_section_4_2_storing_repeater_frequencies_into_memory_channel_5_4",
+      "relation": "REQUIRES",
+      "weight": 0.95,
+      "chunk_id": "field_transceiver_vx900_manual_p2_c2"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_1_vswr_protection_foldback_and_thermal_cutout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "comp_antenna_voltage_standing_wave_ratio",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_1_vswr_protection_foldback_and_thermal_cutout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "comp_thermal_cutout",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_1_vswr_protection_foldback_and_thermal_cutout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "comp_display",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_1_vswr_protection_foldback_and_thermal_cutout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "comp_voltage_standing_wave_ratio",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_1_vswr_protection_foldback_and_thermal_cutout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "comp_thermal_cutout_relay",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_1_vswr_protection_foldback_and_thermal_cutout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "spec_35_watts",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "spec_75_degrees_celsius",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "spec_40_mm",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "spec_4200_rpm",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "spec_90_degrees_celsius",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "spec_100_watt",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "sec_field_transceiver_vx900_manual_pdf_section_5_1_vswr_protection_foldback_and_thermal_cutout",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_1_1_supply_voltage_and_transmitter_output_ratings",
+      "relation": "REFERENCES",
+      "weight": 0.9,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c1"
+    },
+    {
+      "source": "comp_data_out_9600",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_2_rear_panel_6_pin_mini_din_rtty_data_connector_pinout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_data_out_1200",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_2_rear_panel_6_pin_mini_din_rtty_data_connector_pinout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_pin_6",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_2_rear_panel_6_pin_mini_din_rtty_data_connector_pinout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_pin_5",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_2_rear_panel_6_pin_mini_din_rtty_data_connector_pinout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_pin_4",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_2_rear_panel_6_pin_mini_din_rtty_data_connector_pinout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_pin_3",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_2_rear_panel_6_pin_mini_din_rtty_data_connector_pinout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_pin_2",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_2_rear_panel_6_pin_mini_din_rtty_data_connector_pinout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_pin_1",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_2_rear_panel_6_pin_mini_din_rtty_data_connector_pinout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_fixed_9600",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_2_rear_panel_6_pin_mini_din_rtty_data_connector_pinout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_de_emphasized_1200",
+      "target": "sec_field_transceiver_vx900_manual_pdf_section_5_2_rear_panel_6_pin_mini_din_rtty_data_connector_pinout",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_data_out_9600",
+      "target": "spec_10_kohm",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_data_out_9600",
+      "target": "spec_100_mvrms",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_data_out_9600",
+      "target": "spec_16_vdc",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_data_out_9600",
+      "target": "spec_20_ma",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_data_out_9600",
+      "target": "spec_9600_bps",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_data_out_9600",
+      "target": "spec_500_mvrms",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_data_out_9600",
+      "target": "spec_1200_bps",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_data_out_9600",
+      "target": "spec_300_mvrms",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_data_out_9600",
+      "target": "spec_5_v",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "field_transceiver_vx900_manual_p3_c2"
+    },
+    {
+      "source": "comp_model_vp_900_volumetric_infusion_pump",
+      "target": "sec_infusion_pump_sop_v4_md_section_1_1",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "source": "comp_model_vp_900_volumetric_infusion",
+      "target": "sec_infusion_pump_sop_v4_md_section_1_1",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "source": "comp_model_vp_900",
+      "target": "sec_infusion_pump_sop_v4_md_section_1_1",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "source": "comp_sop_vp900_v4",
+      "target": "sec_infusion_pump_sop_v4_md_section_1_1",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "source": "comp_biomedical_engineering_maintenance_protocol",
+      "target": "sec_infusion_pump_sop_v4_md_section_1_1",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "source": "comp_standard_operating_procedure",
+      "target": "sec_infusion_pump_sop_v4_md_section_1_1",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "source": "comp_model_vp_900_volumetric_infusion_pump",
+      "target": "spec_900_volumetric",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c1"
+    },
+    {
+      "source": "comp_digital_flow_analyzer",
+      "target": "sec_infusion_pump_sop_v4_md_section_1_1_intended_calibration_scope",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "source": "comp_model_vp_900_volumetric_infusion_pump",
+      "target": "sec_infusion_pump_sop_v4_md_section_1_1_intended_calibration_scope",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "source": "comp_model_vp_900_volumetric_infusion",
+      "target": "sec_infusion_pump_sop_v4_md_section_1_1_intended_calibration_scope",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "source": "comp_certified_biomedical_engineering_personnel",
+      "target": "sec_infusion_pump_sop_v4_md_section_1_1_intended_calibration_scope",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "source": "comp_model_vp_900",
+      "target": "sec_infusion_pump_sop_v4_md_section_1_1_intended_calibration_scope",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "source": "comp_digital_flow_analyzer",
+      "target": "spec_900_volumetric",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "source": "comp_digital_flow_analyzer",
+      "target": "spec_24_vdc",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "source": "comp_digital_flow_analyzer",
+      "target": "spec_12_months",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c2"
+    },
+    {
+      "source": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "target": "warn_low_occlusion_alarm_triggers",
+      "relation": "TRIGGERS",
+      "weight": 0.9,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "target": "warn_high_occlusion_alarm_triggers",
+      "relation": "TRIGGERS",
+      "weight": 0.9,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_vp_900_unit",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_emergency_bolus_relief_clutch",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_test_administration_set",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_service_access_code",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "param_menu",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "param_silence",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "param_7742",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "param_0x04a0",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_vp_900_unit",
+      "target": "spec_900_unit",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_vp_900_unit",
+      "target": "spec_125_ml_hr",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_vp_900_unit",
+      "target": "spec_0_0_psi",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_vp_900_unit",
+      "target": "spec_11_5_psi",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_vp_900_unit",
+      "target": "spec_0_5_psi",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_vp_900_unit",
+      "target": "spec_595_mmhg",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_vp_900_unit",
+      "target": "spec_5_2_psi",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_vp_900_unit",
+      "target": "spec_0_4_psi",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_vp_900_unit",
+      "target": "spec_269_mmhg",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "comp_vp_900_unit",
+      "target": "spec_14_0_psi",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_1",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_1",
+      "target": "comp_vp_900_unit",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_1",
+      "target": "comp_emergency_bolus_relief_clutch",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_1",
+      "target": "comp_test_administration_set",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_2",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_2",
+      "target": "comp_vp_900_unit",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_2",
+      "target": "comp_emergency_bolus_relief_clutch",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_2",
+      "target": "comp_test_administration_set",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_2",
+      "target": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_1",
+      "relation": "REQUIRES",
+      "weight": 0.95,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_3",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_3",
+      "target": "comp_vp_900_unit",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_3",
+      "target": "comp_emergency_bolus_relief_clutch",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_3",
+      "target": "comp_test_administration_set",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_3",
+      "target": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_2",
+      "relation": "REQUIRES",
+      "weight": 0.95,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_4",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_4",
+      "target": "comp_vp_900_unit",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_4",
+      "target": "comp_emergency_bolus_relief_clutch",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_4",
+      "target": "comp_test_administration_set",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_4",
+      "target": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_3",
+      "relation": "REQUIRES",
+      "weight": 0.95,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_5",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_5",
+      "target": "comp_vp_900_unit",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_5",
+      "target": "comp_emergency_bolus_relief_clutch",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_5",
+      "target": "comp_test_administration_set",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_5",
+      "target": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_4",
+      "relation": "REQUIRES",
+      "weight": 0.95,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_6",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_6",
+      "target": "comp_vp_900_unit",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_6",
+      "target": "comp_emergency_bolus_relief_clutch",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_6",
+      "target": "comp_test_administration_set",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_6",
+      "target": "step_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration_5",
+      "relation": "REQUIRES",
+      "weight": 0.95,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "sec_infusion_pump_sop_v4_md_section_2_1_downstream_occlusion_pressure_calibration",
+      "target": "sec_infusion_pump_sop_v4_md_section_3_1_kvo_keep_vein_open_rate_transition_rules",
+      "relation": "REFERENCES",
+      "weight": 0.9,
+      "chunk_id": "infusion_pump_sop_v4_p1_c3"
+    },
+    {
+      "source": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "target": "warn_immediate_pump_halt",
+      "relation": "TRIGGERS",
+      "weight": 0.9,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_dual_channel_2",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_cumulative_15_min_air",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_audio_tone_85",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_ultrasonic_drive_freq",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_single_bubble_limit",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "param_register_id",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "param_ail_single_ul",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "param_ail_cumul_ul",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "param_ail_osc_mhz",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "param_e_409",
+      "target": "sec_infusion_pump_sop_v4_md_section_2_2_ultrasonic_air_in_line_ail_detector_thresholds",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_dual_channel_2",
+      "target": "spec_2_2_mhz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_dual_channel_2",
+      "target": "spec_50_ul",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_dual_channel_2",
+      "target": "spec_5_ul",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_dual_channel_2",
+      "target": "spec_150_ul",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_dual_channel_2",
+      "target": "spec_10_ul",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_dual_channel_2",
+      "target": "spec_85_dba",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_dual_channel_2",
+      "target": "spec_2_20_mhz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_dual_channel_2",
+      "target": "spec_0_05_mhz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c4"
+    },
+    {
+      "source": "comp_model_vp_900_automatically_transitions",
+      "target": "sec_infusion_pump_sop_v4_md_section_3_1_kvo_keep_vein_open_rate_transition_rules",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_programmed_primary_volume",
+      "target": "sec_infusion_pump_sop_v4_md_section_3_1_kvo_keep_vein_open_rate_transition_rules",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_kvo_rate_defaults",
+      "target": "sec_infusion_pump_sop_v4_md_section_3_1_kvo_keep_vein_open_rate_transition_rules",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_model_vp_900",
+      "target": "sec_infusion_pump_sop_v4_md_section_3_1_kvo_keep_vein_open_rate_transition_rules",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_volume_to_be_infused",
+      "target": "sec_infusion_pump_sop_v4_md_section_3_1_kvo_keep_vein_open_rate_transition_rules",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "param_vtbi",
+      "target": "sec_infusion_pump_sop_v4_md_section_3_1_kvo_keep_vein_open_rate_transition_rules",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "param_kvo",
+      "target": "sec_infusion_pump_sop_v4_md_section_3_1_kvo_keep_vein_open_rate_transition_rules",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "param_lifepo4",
+      "target": "sec_infusion_pump_sop_v4_md_section_3_1_kvo_keep_vein_open_rate_transition_rules",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "param_for",
+      "target": "sec_infusion_pump_sop_v4_md_section_3_1_kvo_keep_vein_open_rate_transition_rules",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_model_vp_900_automatically_transitions",
+      "target": "spec_0_0_ml",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_model_vp_900_automatically_transitions",
+      "target": "spec_900_automatically",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_model_vp_900_automatically_transitions",
+      "target": "spec_10_0_ml_hr",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_model_vp_900_automatically_transitions",
+      "target": "spec_3_0_ml_hr",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_model_vp_900_automatically_transitions",
+      "target": "spec_1_0_ml_hr",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_model_vp_900_automatically_transitions",
+      "target": "spec_12_8_vdc",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_model_vp_900_automatically_transitions",
+      "target": "spec_4400_mah",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_model_vp_900_automatically_transitions",
+      "target": "spec_25_ml_hr",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_model_vp_900_automatically_transitions",
+      "target": "spec_9_5_hours",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "infusion_pump_sop_v4_p1_c5"
+    },
+    {
+      "source": "comp_series_pv_12_proportional_solenoid_valve",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_1_1",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c1"
+    },
+    {
+      "source": "comp_series_pv_12",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_1_1",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c1"
+    },
+    {
+      "source": "comp_series_pv_12_proportional_solenoid_valve",
+      "target": "spec_12_proportional",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c1"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_1_1_solenoid_actuator_coil_resistance_and_operating_pres",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "comp_series_pv_12_proportional_solenoid_valve",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_1_1_solenoid_actuator_coil_resistance_and_operating_pres",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "comp_series_pv_12",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_1_1_solenoid_actuator_coil_resistance_and_operating_pres",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "comp_nominal_coil_winding_resistance",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_1_1_solenoid_actuator_coil_resistance_and_operating_pres",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "comp_internal_valve_seat_schematic",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_1_1_solenoid_actuator_coil_resistance_and_operating_pres",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "spec_12_proportional",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "spec_24_5_ohms",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "spec_0_8_ohms",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "spec_20_degrees_celsius",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "spec_350_psig",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "comp_degrees_celsius",
+      "target": "spec_1200_hz",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "sec_pneumatic_valve_maintenance_docx_section_1_1_solenoid_actuator_coil_resistance_and_operating_pres",
+      "target": "fig_infusion_pump_sop_v4_table_4",
+      "relation": "DEPICTED_IN",
+      "weight": 0.9,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c2"
+    },
+    {
+      "source": "comp_dry_scroll_roughing_pump",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_upstream_pv_12_inlet_port",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_bonnet_nut_to_18",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_part_number_pv12_seal_09",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_torr",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_stem_seal_kit",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_solenoid_coil_winding",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "param_part_number_pv12_seal_09",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_dry_scroll_roughing_pump",
+      "target": "spec_3_torr",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_dry_scroll_roughing_pump",
+      "target": "spec_12_inlet",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_dry_scroll_roughing_pump",
+      "target": "spec_100_psig",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_dry_scroll_roughing_pump",
+      "target": "spec_6_std",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_dry_scroll_roughing_pump",
+      "target": "spec_18_5_nm",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_dry_scroll_roughing_pump",
+      "target": "spec_24_5_ohms",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_dry_scroll_roughing_pump",
+      "target": "spec_20_c",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_dry_scroll_roughing_pump",
+      "target": "spec_24_v",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_1",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_1",
+      "target": "comp_dry_scroll_roughing_pump",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_1",
+      "target": "comp_upstream_pv_12_inlet_port",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_1",
+      "target": "comp_bonnet_nut_to_18",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_2",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_2",
+      "target": "comp_dry_scroll_roughing_pump",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_2",
+      "target": "comp_upstream_pv_12_inlet_port",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_2",
+      "target": "comp_bonnet_nut_to_18",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_2",
+      "target": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_1",
+      "relation": "REQUIRES",
+      "weight": 0.95,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_3",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "relation": "PART_OF",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_3",
+      "target": "comp_dry_scroll_roughing_pump",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_3",
+      "target": "comp_upstream_pv_12_inlet_port",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_3",
+      "target": "comp_bonnet_nut_to_18",
+      "relation": "APPLIES_TO",
+      "weight": 0.85,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_3",
+      "target": "step_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur_2",
+      "relation": "REQUIRES",
+      "weight": 0.95,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_dry_scroll_roughing_pump",
+      "target": "warn_replace_the_stem_seal_kit_part_number_pv12_seal_09_and_t",
+      "relation": "TRIGGERS",
+      "weight": 0.9,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "sec_pneumatic_valve_maintenance_docx_section_2_3_seat_leakage_helium_mass_spectrometer_purge_procedur",
+      "target": "sec_pneumatic_valve_maintenance_docx_section_1_1_solenoid_actuator_coil_resistance_and_operating_pres",
+      "relation": "REFERENCES",
+      "weight": 0.9,
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3"
+    },
+    {
+      "source": "comp_model_tg_400_industrial_telemetry_gateway",
+      "target": "sec_telemetry_gateway_spec_txt_section_1_1",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "telemetry_gateway_spec_p1_c1"
+    },
+    {
+      "source": "comp_spec_tg400_rev2",
+      "target": "sec_telemetry_gateway_spec_txt_section_1_1",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "telemetry_gateway_spec_p1_c1"
+    },
+    {
+      "source": "comp_model_tg_400_industrial_telemetry_gateway",
+      "target": "spec_400_industrial",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c1"
+    },
+    {
+      "source": "comp_port_b",
+      "target": "sec_telemetry_gateway_spec_txt_section_1_1_rs_485_modbus_rtu_interface_parameters",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "comp_model_tg_400_telemetry_gateway",
+      "target": "sec_telemetry_gateway_spec_txt_section_1_1_rs_485_modbus_rtu_interface_parameters",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "comp_switchable_120_ohm",
+      "target": "sec_telemetry_gateway_spec_txt_section_1_1_rs_485_modbus_rtu_interface_parameters",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "comp_dip_switch_sw2_1",
+      "target": "sec_telemetry_gateway_spec_txt_section_1_1_rs_485_modbus_rtu_interface_parameters",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "param_dip_switch_sw2_1",
+      "target": "sec_telemetry_gateway_spec_txt_section_1_1_rs_485_modbus_rtu_interface_parameters",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "comp_port_b",
+      "target": "spec_400_telemetry",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "comp_port_b",
+      "target": "spec_485_half_duplex",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "comp_port_b",
+      "target": "spec_115200_bps",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "comp_port_b",
+      "target": "spec_8_data",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "comp_port_b",
+      "target": "spec_1_stop",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "comp_port_b",
+      "target": "spec_120_ohm",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "comp_port_b",
+      "target": "spec_2500_vrms",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "comp_port_b",
+      "target": "spec_60_seconds",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c2"
+    },
+    {
+      "source": "comp_internal_3",
+      "target": "sec_telemetry_gateway_spec_txt_section_1_2_hardware_watchdog_timer_and_brownout_reset",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "source": "comp_reset_cause_code_0x7e",
+      "target": "sec_telemetry_gateway_spec_txt_section_1_2_hardware_watchdog_timer_and_brownout_reset",
+      "relation": "PART_OF",
+      "weight": 0.8,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "source": "comp_internal_3",
+      "target": "warn_reset_cause_code_0x7e",
+      "relation": "TRIGGERS",
+      "weight": 0.9,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "source": "comp_internal_3",
+      "target": "spec_1500_ms",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "source": "comp_internal_3",
+      "target": "spec_1_5_seconds",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "source": "comp_internal_3",
+      "target": "spec_250_ms",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "source": "comp_internal_3",
+      "target": "spec_3_3_vdc",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "source": "comp_internal_3",
+      "target": "spec_2_92_vdc",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "source": "comp_internal_3",
+      "target": "spec_485_port",
+      "relation": "SPECIFIES",
+      "weight": 1.0,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    },
+    {
+      "source": "sec_telemetry_gateway_spec_txt_section_1_2_hardware_watchdog_timer_and_brownout_reset",
+      "target": "sec_telemetry_gateway_spec_txt_section_1_1_rs_485_modbus_rtu_interface_parameters",
+      "relation": "REFERENCES",
+      "weight": 0.9,
+      "chunk_id": "telemetry_gateway_spec_p1_c3"
+    }
+  ]
+}

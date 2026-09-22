@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Localized Document Knowledge Base Graph Schema",
+  "version": "1.0.0",
+  "description": "Formal definition of typed entities (nodes) and directed semantic relationships (edges) extracted during document ingestion.",
+  "node_types": {
+    "DOCUMENT": {
+      "description": "Root document record representing an ingested file.",
+      "required_properties": ["id", "label", "doc_name", "sha256"]
+    },
+    "SECTION": {
+      "description": "Hierarchical document division (Chapter, Section, or Sub-section).",
+      "required_properties": ["id", "label", "doc_name", "page_number"]
+    },
+    "COMPONENT": {
+      "description": "Hardware module, sub-assembly, valve, transceiver control, sensor, or physical subsystem.",
+      "required_properties": ["id", "label", "doc_name", "page_number", "chunk_id"]
+    },
+    "PROCEDURE_STEP": {
+      "description": "Sequential operational instruction, calibration step, or maintenance action.",
+      "required_properties": ["id", "label", "step_index", "doc_name", "page_number", "chunk_id"]
+    },
+    "SPECIFICATION": {
+      "description": "Quantitative rating, operating tolerance, frequency band, pressure limit, or flow rate.",
+      "required_properties": ["id", "label", "value", "unit", "doc_name", "page_number", "chunk_id"]
+    },
+    "PARAMETER": {
+      "description": "Configurable menu setting, memory channel, alarm threshold, or register code.",
+      "required_properties": ["id", "label", "doc_name", "page_number", "chunk_id"]
+    },
+    "WARNING": {
+      "description": "Safety directive, clinical contraindication, over-pressure hazard, or operational caution.",
+      "required_properties": ["id", "label", "severity", "doc_name", "page_number", "chunk_id"]
+    },
+    "FIGURE": {
+      "description": "Extracted schematic, pinout diagram, block diagram, or specification table.",
+      "required_properties": ["id", "label", "media_path", "doc_name", "page_number"]
+    }
+  },
+  "edge_types": {
+    "PART_OF": {
+      "description": "Indicates hierarchical containment (e.g., a sub-component belongs to an assembly, or a section belongs to a document).",
+      "allowed_sources": ["COMPONENT", "SECTION", "PROCEDURE_STEP", "SPECIFICATION", "PARAMETER", "WARNING", "FIGURE"],
+      "allowed_targets": ["DOCUMENT", "SECTION", "COMPONENT"]
+    },
+    "REQUIRES": {
+      "description": "Indicates a prerequisite condition, tool, parameter setting, or prior step.",
+      "allowed_sources": ["PROCEDURE_STEP", "COMPONENT", "PARAMETER"],
+      "allowed_targets": ["PROCEDURE_STEP", "COMPONENT", "PARAMETER", "SPECIFICATION"]
+    },
+    "TRIGGERS": {
+      "description": "Indicates a causal transition, alarm activation, or state change.",
+      "allowed_sources": ["PROCEDURE_STEP", "PARAMETER", "COMPONENT", "WARNING"],
+      "allowed_targets": ["WARNING", "PROCEDURE_STEP", "COMPONENT", "PARAMETER"]
+    },
+    "REFERENCES": {
+      "description": "Cross-reference link between sections, pages, or figures (e.g., 'See Section 4.2 on page 3').",
+      "allowed_sources": ["SECTION", "PROCEDURE_STEP", "COMPONENT", "WARNING"],
+      "allowed_targets": ["SECTION", "FIGURE", "SPECIFICATION"]
+    },
+    "SPECIFIES": {
+      "description": "Associates a component or parameter with its quantitative engineering specification.",
+      "allowed_sources": ["COMPONENT", "PARAMETER", "SECTION"],
+      "allowed_targets": ["SPECIFICATION"]
+    },
+    "DEPICTED_IN": {
+      "description": "Links an entity, component, or step to an extracted visual figure or page schematic.",
+      "allowed_sources": ["COMPONENT", "PROCEDURE_STEP", "SECTION", "PARAMETER"],
+      "allowed_targets": ["FIGURE"]
+    }
+  },
+  "traversal_constraints": {
+    "max_hops": 2,
+    "max_subgraph_nodes": 40,
+    "edge_weights": {
+      "SPECIFIES": 1.0,
+      "REQUIRES": 0.95,
+      "TRIGGERS": 0.9,
+      "REFERENCES": 0.85,
+      "DEPICTED_IN": 0.85,
+      "PART_OF": 0.75
+    }
+  }
+}

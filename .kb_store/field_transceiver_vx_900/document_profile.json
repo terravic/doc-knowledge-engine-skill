@@ -1,0 +1,698 @@
+{
+  "document_count": 4,
+  "chunk_count": 18,
+  "discovered_acronyms": {
+    "DNR": "DSP noise reducer (DNR)",
+    "VSWR": "antenna Voltage Standing Wave Ratio (VSWR)",
+    "GND": "Pin 2 (GND)",
+    "PTT": "Pin 3 (PTT)",
+    "SQL": "Pin 6 (SQL)"
+  },
+  "induced_domain_concepts": [
+    {
+      "normalized": "memory channel 5",
+      "label": "Memory Channel 5",
+      "entity_type": "COMPONENT",
+      "salience_score": 26.79
+    },
+    {
+      "normalized": "degrees celsius",
+      "label": "Degrees Celsius",
+      "entity_type": "COMPONENT",
+      "salience_score": 12.372
+    },
+    {
+      "normalized": "repeater offset",
+      "label": "Repeater Offset",
+      "entity_type": "COMPONENT",
+      "salience_score": 12.179
+    },
+    {
+      "normalized": "antenna voltage standing wave ratio",
+      "label": "antenna Voltage Standing Wave Ratio",
+      "entity_type": "COMPONENT",
+      "salience_score": 10.228
+    },
+    {
+      "normalized": "dsp noise reducer dnr",
+      "label": "DSP noise reducer DNR",
+      "entity_type": "COMPONENT",
+      "salience_score": 9.82
+    },
+    {
+      "normalized": "pin 6 sql",
+      "label": "Pin 6 SQL",
+      "entity_type": "COMPONENT",
+      "salience_score": 9.32
+    },
+    {
+      "normalized": "pin 3 ptt",
+      "label": "Pin 3 PTT",
+      "entity_type": "COMPONENT",
+      "salience_score": 9.32
+    },
+    {
+      "normalized": "pin 2 gnd",
+      "label": "Pin 2 GND",
+      "entity_type": "COMPONENT",
+      "salience_score": 9.32
+    },
+    {
+      "normalized": "seat leakage helium mass spectrometer",
+      "label": "Seat Leakage Helium Mass Spectrometer",
+      "entity_type": "COMPONENT",
+      "salience_score": 9.205
+    },
+    {
+      "normalized": "rs-485 modbus rtu interface parameters",
+      "label": "RS-485 Modbus RTU Interface Parameters",
+      "entity_type": "COMPONENT",
+      "salience_score": 9.205
+    },
+    {
+      "normalized": "rear panel 6-pin mini-din rtty",
+      "label": "Rear Panel 6-Pin Mini-DIN RTTY",
+      "entity_type": "COMPONENT",
+      "salience_score": 9.205
+    },
+    {
+      "normalized": "kvo keep vein open rate",
+      "label": "KVO Keep Vein Open Rate",
+      "entity_type": "COMPONENT",
+      "salience_score": 9.205
+    },
+    {
+      "normalized": "solenoid actuator coil resistance",
+      "label": "Solenoid Actuator Coil Resistance",
+      "entity_type": "COMPONENT",
+      "salience_score": 8.838
+    },
+    {
+      "normalized": "downstream occlusion pressure calibration",
+      "label": "Downstream Occlusion Pressure Calibration",
+      "entity_type": "COMPONENT",
+      "salience_score": 8.838
+    },
+    {
+      "normalized": "-line ail detector thresholds",
+      "label": "-Line AIL Detector Thresholds",
+      "entity_type": "COMPONENT",
+      "salience_score": 8.838
+    },
+    {
+      "normalized": "dry scroll roughing pump",
+      "label": "dry scroll roughing pump",
+      "entity_type": "COMPONENT",
+      "salience_score": 8.445
+    },
+    {
+      "normalized": "vswr protection foldback",
+      "label": "VSWR Protection Foldback",
+      "entity_type": "COMPONENT",
+      "salience_score": 8.388
+    },
+    {
+      "normalized": "transmitter output ratings",
+      "label": "Transmitter Output Ratings",
+      "entity_type": "COMPONENT",
+      "salience_score": 8.388
+    },
+    {
+      "normalized": "storing repeater frequencies",
+      "label": "Storing Repeater Frequencies",
+      "entity_type": "COMPONENT",
+      "salience_score": 8.388
+    },
+    {
+      "normalized": "intended calibration scope",
+      "label": "Intended Calibration Scope",
+      "entity_type": "COMPONENT",
+      "salience_score": 8.388
+    },
+    {
+      "normalized": "hardware watchdog timer",
+      "label": "Hardware Watchdog Timer",
+      "entity_type": "COMPONENT",
+      "salience_score": 8.388
+    },
+    {
+      "normalized": "data connector pinout",
+      "label": "DATA Connector Pinout",
+      "entity_type": "COMPONENT",
+      "salience_score": 8.388
+    },
+    {
+      "normalized": "ctcss tone configuration",
+      "label": "CTCSS Tone Configuration",
+      "entity_type": "COMPONENT",
+      "salience_score": 8.388
+    },
+    {
+      "normalized": "digital flow analyzer",
+      "label": "digital flow analyzer",
+      "entity_type": "COMPONENT",
+      "salience_score": 8.015
+    },
+    {
+      "normalized": "ultrasonic air-",
+      "label": "Ultrasonic Air-",
+      "entity_type": "COMPONENT",
+      "salience_score": 7.807
+    },
+    {
+      "normalized": "thermal cutout",
+      "label": "Thermal Cutout",
+      "entity_type": "COMPONENT",
+      "salience_score": 7.807
+    },
+    {
+      "normalized": "supply voltage",
+      "label": "Supply Voltage",
+      "entity_type": "COMPONENT",
+      "salience_score": 7.807
+    },
+    {
+      "normalized": "operating pressure",
+      "label": "Operating Pressure",
+      "entity_type": "COMPONENT",
+      "salience_score": 7.807
+    },
+    {
+      "normalized": "brownout reset",
+      "label": "Brownout Reset",
+      "entity_type": "COMPONENT",
+      "salience_score": 7.807
+    },
+    {
+      "normalized": "upper-right register",
+      "label": "upper-right register",
+      "entity_type": "COMPONENT",
+      "salience_score": 7.46
+    },
+    {
+      "normalized": "immediate pump halt",
+      "label": "Immediate Pump Halt",
+      "entity_type": "COMPONENT",
+      "salience_score": 6.71
+    },
+    {
+      "normalized": "display",
+      "label": "display",
+      "entity_type": "COMPONENT",
+      "salience_score": 6.679
+    },
+    {
+      "normalized": "upstream pv-12 inlet port",
+      "label": "upstream PV-12 inlet port",
+      "entity_type": "COMPONENT",
+      "salience_score": 6.285
+    },
+    {
+      "normalized": "model vp-900 automatically transitions",
+      "label": "Model VP-900 automatically transitions",
+      "entity_type": "COMPONENT",
+      "salience_score": 6.285
+    },
+    {
+      "normalized": "low occlusion alarm triggers",
+      "label": "Low Occlusion Alarm triggers",
+      "entity_type": "COMPONENT",
+      "salience_score": 6.285
+    },
+    {
+      "normalized": "high occlusion alarm triggers",
+      "label": "High Occlusion Alarm triggers",
+      "entity_type": "COMPONENT",
+      "salience_score": 6.285
+    },
+    {
+      "normalized": "bonnet nut to 18",
+      "label": "bonnet nut to 18",
+      "entity_type": "COMPONENT",
+      "salience_score": 6.285
+    },
+    {
+      "normalized": "rf-to-dsp signal chain",
+      "label": "RF-to-DSP signal chain",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.964
+    },
+    {
+      "normalized": "programmed primary volume",
+      "label": "programmed primary Volume",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.964
+    },
+    {
+      "normalized": "main vfo dial",
+      "label": "main VFO dial",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.964
+    },
+    {
+      "normalized": "kvo rate defaults",
+      "label": "KVO rate defaults",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.964
+    },
+    {
+      "normalized": "series pv-12 proportional solenoid valve",
+      "label": "Series PV-12 Proportional Solenoid Valve",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.728
+    },
+    {
+      "normalized": "model vx-900 hf/50mhz field transceiver",
+      "label": "MODEL VX-900 HF/50MHz FIELD TRANSCEIVER",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.728
+    },
+    {
+      "normalized": "model vp-900 volumetric infusion pump",
+      "label": "Model VP-900 Volumetric Infusion Pump",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.728
+    },
+    {
+      "normalized": "model tg-400 industrial telemetry gateway",
+      "label": "MODEL TG-400 INDUSTRIAL TELEMETRY GATEWAY",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.728
+    },
+    {
+      "normalized": "memory channel 5 write state",
+      "label": "Memory Channel 5 Write State",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.728
+    },
+    {
+      "normalized": "vp-900 unit",
+      "label": "VP-900 unit",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.552
+    },
+    {
+      "normalized": "regulated 13",
+      "label": "regulated 13",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.552
+    },
+    {
+      "normalized": "port b",
+      "label": "Port B",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.552
+    },
+    {
+      "normalized": "internal 3",
+      "label": "internal 3",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.552
+    },
+    {
+      "normalized": "dual-channel 2",
+      "label": "dual-channel 2",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.552
+    },
+    {
+      "normalized": "standard 29 mhz fm",
+      "label": "Standard 29 MHz FM",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.499
+    },
+    {
+      "normalized": "reset cause code 0x7e",
+      "label": "Reset Cause Code 0x7E",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.499
+    },
+    {
+      "normalized": "model vp-900 volumetric infusion",
+      "label": "Model VP-900 Volumetric Infusion",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.499
+    },
+    {
+      "normalized": "model tg-400 telemetry gateway",
+      "label": "Model TG-400 Telemetry Gateway",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.499
+    },
+    {
+      "normalized": "switchable 120 ohm",
+      "label": "Switchable 120 Ohm",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.219
+    },
+    {
+      "normalized": "part number pv12-seal-09",
+      "label": "Part Number PV12-SEAL-09",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.219
+    },
+    {
+      "normalized": "menu mode 08-12",
+      "label": "Menu Mode 08-12",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.219
+    },
+    {
+      "normalized": "memory channel 05",
+      "label": "Memory Channel 05",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.219
+    },
+    {
+      "normalized": "dip switch sw2-1",
+      "label": "DIP Switch SW2-1",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.219
+    },
+    {
+      "normalized": "data out 9600",
+      "label": "DATA OUT 9600",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.219
+    },
+    {
+      "normalized": "data out 1200",
+      "label": "DATA OUT 1200",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.219
+    },
+    {
+      "normalized": "cumulative 15-min air",
+      "label": "Cumulative 15-Min Air",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.219
+    },
+    {
+      "normalized": "audio tone 85",
+      "label": "Audio Tone 85",
+      "entity_type": "COMPONENT",
+      "salience_score": 5.219
+    },
+    {
+      "normalized": "lcd",
+      "label": "LCD",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.97
+    },
+    {
+      "normalized": "certified biomedical engineering personnel",
+      "label": "certified biomedical engineering personnel",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.91
+    },
+    {
+      "normalized": "series pv-12",
+      "label": "Series PV-12",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.858
+    },
+    {
+      "normalized": "pin 6",
+      "label": "Pin 6",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.858
+    },
+    {
+      "normalized": "pin 5",
+      "label": "Pin 5",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.858
+    },
+    {
+      "normalized": "pin 4",
+      "label": "Pin 4",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.858
+    },
+    {
+      "normalized": "pin 3",
+      "label": "Pin 3",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.858
+    },
+    {
+      "normalized": "pin 2",
+      "label": "Pin 2",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.858
+    },
+    {
+      "normalized": "pin 1",
+      "label": "Pin 1",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.858
+    },
+    {
+      "normalized": "model vx-900",
+      "label": "Model VX-900",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.858
+    },
+    {
+      "normalized": "model vp-900",
+      "label": "Model VP-900",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.858
+    },
+    {
+      "normalized": "fuse f101",
+      "label": "Fuse F101",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.858
+    },
+    {
+      "normalized": "fixed 9600",
+      "label": "Fixed 9600",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.858
+    },
+    {
+      "normalized": "de-emphasized 1200",
+      "label": "De-emphasized 1200",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.858
+    },
+    {
+      "normalized": "spec-tg400-rev2",
+      "label": "SPEC-TG400-REV2",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.349
+    },
+    {
+      "normalized": "sop-vp900-v4",
+      "label": "SOP-VP900-V4",
+      "entity_type": "COMPONENT",
+      "salience_score": 4.349
+    },
+    {
+      "normalized": "torr",
+      "label": "Torr",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.883
+    },
+    {
+      "normalized": "volume to be infused",
+      "label": "Volume To Be Infused",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.535
+    },
+    {
+      "normalized": "voltage standing wave ratio",
+      "label": "Voltage Standing Wave Ratio",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.535
+    },
+    {
+      "normalized": "over-voltage protection crowbar module",
+      "label": "Over-Voltage Protection Crowbar Module",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.535
+    },
+    {
+      "normalized": "nominal coil winding resistance",
+      "label": "nominal coil winding resistance",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.535
+    },
+    {
+      "normalized": "memory channel number flashes",
+      "label": "memory channel number flashes",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.535
+    },
+    {
+      "normalized": "internal valve seat schematic",
+      "label": "internal valve seat schematic",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.535
+    },
+    {
+      "normalized": "following mandatory five-step calibration",
+      "label": "following mandatory five-step calibration",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.535
+    },
+    {
+      "normalized": "emergency bolus relief clutch",
+      "label": "Emergency Bolus Relief Clutch",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.535
+    },
+    {
+      "normalized": "double confirmation beep sounds",
+      "label": "double confirmation beep sounds",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.535
+    },
+    {
+      "normalized": "biomedical engineering maintenance protocol",
+      "label": "Biomedical Engineering Maintenance Protocol",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.535
+    },
+    {
+      "normalized": "ultrasonic drive freq",
+      "label": "Ultrasonic Drive Freq",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.355
+    },
+    {
+      "normalized": "triple-conversion superheterodyne topology",
+      "label": "triple-conversion superheterodyne topology",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.355
+    },
+    {
+      "normalized": "thermal cutout relay",
+      "label": "Thermal Cutout Relay",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.355
+    },
+    {
+      "normalized": "test administration set",
+      "label": "test administration set",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.355
+    },
+    {
+      "normalized": "stem seal kit",
+      "label": "Stem Seal Kit",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.355
+    },
+    {
+      "normalized": "standard operating procedure",
+      "label": "Standard Operating Procedure",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.355
+    },
+    {
+      "normalized": "solenoid coil winding",
+      "label": "Solenoid Coil Winding",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.355
+    },
+    {
+      "normalized": "single bubble limit",
+      "label": "Single Bubble Limit",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.355
+    },
+    {
+      "normalized": "service access code",
+      "label": "Service Access Code",
+      "entity_type": "COMPONENT",
+      "salience_score": 3.355
+    }
+  ],
+  "discovered_methods": [],
+  "part_of_pairs": [
+    [
+      "upper-right register",
+      "display",
+      "field_transceiver_vx900_manual_p2_c2"
+    ]
+  ],
+  "relational_triples": [
+    [
+      "certified biomedical engineering personnel",
+      "USES",
+      "digital flow analyzer",
+      "infusion_pump_sop_v4_p1_c2"
+    ],
+    [
+      "Torr",
+      "USES",
+      "dry scroll roughing pump",
+      "pneumatic_valve_maintenance_p1_c3"
+    ]
+  ],
+  "table_row_entities": [
+    {
+      "chunk_id": "infusion_pump_sop_v4_p1_c4",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "entity_label": "Single Bubble Limit",
+      "cells": [
+        "Single Bubble Limit",
+        "AIL_SINGLE_UL",
+        "50 uL",
+        "+/- 5 uL",
+        "Immediate Pump Halt + Red Visual Alarm"
+      ]
+    },
+    {
+      "chunk_id": "infusion_pump_sop_v4_p1_c4",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "entity_label": "Cumulative 15-Min Air",
+      "cells": [
+        "Cumulative 15-Min Air",
+        "AIL_CUMUL_UL",
+        "150 uL",
+        "+/- 10 uL",
+        "Immediate Pump Halt + Audio Tone 85 dBA"
+      ]
+    },
+    {
+      "chunk_id": "infusion_pump_sop_v4_p1_c4",
+      "doc_name": "infusion_pump_sop_v4.md",
+      "page_number": 1,
+      "entity_label": "Ultrasonic Drive Freq",
+      "cells": [
+        "Ultrasonic Drive Freq",
+        "AIL_OSC_MHZ",
+        "2.20 MHz",
+        "+/- 0.05 MHz",
+        "Fault Code `E-409` if transducer open"
+      ]
+    },
+    {
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "entity_label": "Solenoid Coil Winding",
+      "cells": [
+        "Solenoid Coil Winding",
+        "24.5 Ohms @ 20C",
+        "PV12-COIL-24V"
+      ]
+    },
+    {
+      "chunk_id": "pneumatic_valve_maintenance_p1_c3",
+      "doc_name": "pneumatic_valve_maintenance.docx",
+      "page_number": 1,
+      "entity_label": "Stem Seal Kit",
+      "cells": [
+        "Stem Seal Kit",
+        "18.5 Nm Bonnet Torque",
+        "PV12-SEAL-09"
+      ]
+    }
+  ]
+}

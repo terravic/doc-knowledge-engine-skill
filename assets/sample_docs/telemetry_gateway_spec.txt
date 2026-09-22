@@ -1,0 +1,23 @@
+===============================================================================
+MODEL TG-400 INDUSTRIAL TELEMETRY GATEWAY HARDWARE SPECIFICATION
+Document ID: SPEC-TG400-REV2
+Classification: Hardware Engineering Specification
+===============================================================================
+
+Chapter 1: Serial Bus Interface and Galvanic Isolation
+
+Section 1.1: RS-485 Modbus RTU Interface Parameters
+The Model TG-400 Telemetry Gateway provides dual optically isolated RS-485
+half-duplex transceiver ports (Port A and Port B). Default serial communication
+parameters are 115200 bps baud rate, 8 data bits, Even parity, and 1 stop bit (8E1).
+Switchable 120 Ohm termination resistors are controlled via DIP Switch SW2-1 and SW2-2.
+Continuous barrier galvanic isolation is rated at 2500 Vrms for 60 seconds between
+field bus terminals and chassis logic ground.
+
+Section 1.2: Hardware Watchdog Timer and Brownout Reset
+The supervisory microcontroller monitors system heartbeat pulses on GPIO_14.
+If the application firmware fails to strobe the watchdog pin within 1500 ms
+(1.5 seconds), the hardware supervisor asserts NRESET for 250 ms and logs
+Reset Cause Code 0x7E into non-volatile FRAM bank 0.
+Brownout detection trips when the internal 3.3 VDC rail drops below 2.92 VDC.
+See Section 1.1 on page 1 for RS-485 port isolation ratings.

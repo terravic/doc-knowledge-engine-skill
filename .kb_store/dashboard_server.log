@@ -1,0 +1,8 @@
+2026-09-22 16:09:29,457 [INFO] render_dashboard: Rendered standalone dashboard (empty) to dashboard.html
+2026-09-22 16:09:29,461 [INFO] serve_dashboard: Interactive Document Knowledge Explorer server listening at http://127.0.0.1:8765
+{
+  "status": "server_listening",
+  "url": "http://127.0.0.1:8765",
+  "dashboard_path": "dashboard.html"
+}
+2026-09-22 16:09:29,507 [INFO] serve_dashboard: 127.0.0.1 - "GET /api/health HTTP/1.1" 200 -
