@@ -12,11 +12,13 @@ import argparse
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path
 import re
 import sqlite3
 import sys
 from typing import Any
+import uuid
 
 import numpy as np
 
@@ -24,7 +26,12 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from scripts import DEFAULT_STORE_DIR, DEFAULT_VECTOR_CONFIG_PATH
+from scripts import (
+    DEFAULT_STORE_DIR,
+    DEFAULT_VECTOR_CONFIG_PATH,
+    resolve_project_file,
+    resolve_safe_kb_dir,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -44,7 +51,7 @@ STOPWORDS = {
 
 def _stem_word(word: str) -> str:
     """Apply universal deterministic English suffix normalization (Porter-style root extraction)."""
-    if len(word) <= 3 or any(ch.isdigit() for ch in word):
+    if len(word) <= 3 or not word.isascii() or any(ch.isdigit() for ch in word):
         return word
     if word.endswith("ies") and len(word) > 4:
         return word[:-3] + "y"
@@ -73,7 +80,7 @@ def _stem_word(word: str) -> str:
 
 def tokenize_terms(text: str) -> list[str]:
     """Extract normalized alphanumeric tokens and morphological stems excluding stopwords."""
-    raw_tokens = re.findall(r"[a-zA-Z0-9\-\.]+", text.lower())
+    raw_tokens = re.findall(r"(?:[^\W_]|[-.])+", text.lower(), flags=re.UNICODE)
     cleaned: list[str] = []
     for tok in raw_tokens:
         tok = tok.strip(".-")
@@ -89,6 +96,8 @@ def tokenize_terms(text: str) -> list[str]:
 
 def compute_embedding(text: str, dim: int = 384) -> np.ndarray:
     """Compute a deterministic L2-normalized dense vector via signed feature hashing."""
+    if dim <= 0:
+        raise ValueError(f"Embedding dimension must be > 0, got {dim}")
     vec = np.zeros(dim, dtype=np.float32)
     tokens = tokenize_terms(text)
     if not tokens:
@@ -130,7 +139,17 @@ def index_vectors(
     config_path: Path = DEFAULT_VECTOR_CONFIG_PATH,
 ) -> tuple[int, dict[str, Any]]:
     """Generate and persist dense vector embeddings for a Knowledge Base."""
-    kb_dir = store_dir / kb_id
+    try:
+        kb_dir = resolve_safe_kb_dir(store_dir, kb_id)
+    except ValueError as exc:
+        err = {
+            "status": "error",
+            "error_code": "INVALID_KB_ID",
+            "message": str(exc),
+        }
+        LOGGER.error(err["message"])
+        return 2, err
+
     chunks_path = kb_dir / "chunks.json"
     if not chunks_path.exists():
         err = {
@@ -142,24 +161,32 @@ def index_vectors(
         return 2, err
 
     dim = 384
-    if config_path.exists():
+    resolved_cfg = resolve_project_file(config_path)
+    if resolved_cfg.exists():
         try:
-            cfg = json.loads(config_path.read_text(encoding="utf-8"))
+            cfg = json.loads(resolved_cfg.read_text(encoding="utf-8-sig"))
             dim = int(cfg.get("embedding_config", {}).get("embedding_dimension", 384))
         except Exception:
             dim = 384
+    if dim <= 0:
+        err = {
+            "status": "error",
+            "error_code": "INVALID_CONFIG",
+            "message": f"Embedding dimension must be > 0, got {dim}",
+        }
+        LOGGER.error(err["message"])
+        return 2, err
 
-    data = json.loads(chunks_path.read_text(encoding="utf-8"))
+    data = json.loads(chunks_path.read_text(encoding="utf-8-sig"))
     chunks: list[dict[str, Any]] = data.get("chunks", [])
 
     matrix = np.zeros((len(chunks), dim), dtype=np.float32)
     db_path = kb_dir / "vectors.db"
     npy_path = kb_dir / "vectors.npy"
+    tmp_db = kb_dir / f".vectors_{uuid.uuid4().hex[:8]}.db.tmp"
+    tmp_npy = kb_dir / f".vectors_{uuid.uuid4().hex[:8]}.npy.tmp"
 
-    if db_path.exists():
-        db_path.unlink()
-
-    conn = sqlite3.connect(str(db_path))
+    conn = sqlite3.connect(str(tmp_db))
     try:
         cur = conn.cursor()
         cur.execute(
@@ -199,10 +226,22 @@ def index_vectors(
                 ),
             )
         conn.commit()
-    finally:
+    except Exception:
+        conn.close()
+        tmp_db.unlink(missing_ok=True)
+        raise
+    else:
         conn.close()
 
-    np.save(str(npy_path), matrix)
+    try:
+        with tmp_npy.open("wb") as fh:
+            np.save(fh, matrix)
+        os.replace(tmp_db, db_path)
+        os.replace(tmp_npy, npy_path)
+    except Exception:
+        tmp_db.unlink(missing_ok=True)
+        tmp_npy.unlink(missing_ok=True)
+        raise
 
     summary = {
         "status": "vectors_indexed",

@@ -13,8 +13,8 @@
     "model_type": "deterministic_hybrid_projection_v1",
     "embedding_dimension": 384,
     "normalize_l2": true,
-    "ngram_range": [1, 3],
-    "char_ngram_range": [3, 5],
+    "ngram_range": [1, 2],
+    "char_ngram_range": [4, 4],
     "random_seed": 42,
     "storage_backends": ["sqlite3", "numpy_flat"]
   },

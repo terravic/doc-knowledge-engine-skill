@@ -29,7 +29,7 @@ The **Localized Document Knowledge Base and Visual Q&A Skill (`local-doc-kb`)** 
 |    Inputs:  PDF, DOCX, MD, TXT, Scanned Image PDFs                                |
 |    Process: Two-column PDF de-interleaving, hierarchical section chunking,        |
 |             table preservation, figure extraction, full-page snapshot rendering   |
-|    Outputs: .kb_store/<kb_id>/chunks.json, extracted_media/*.png, manifest        |
+|    Outputs: .kb_store/<kb_id>/chunks.json, media/*.png, manifest                  |
 +-----------------------------------------------------------------------------------+
                                          |
                                          v
@@ -77,7 +77,7 @@ The **Localized Document Knowledge Base and Visual Q&A Skill (`local-doc-kb`)** 
 * **Supported Formats:** `.pdf`, `.md`, `.txt`, `.docx`.
 * **Two-Column Layout Separation:** Automatically detects two-column PDF page layouts and separates left-column (`x < 48%`) and right-column (`x >= 48%`) text blocks before sorting vertically so sentences and numbered steps never interleave across columns.
 * **Hierarchical Chunking:** Splits documents along structural headings (`Chapter`, `Section`, numbered headings) while keeping Markdown and OpenXML specification tables intact inside their parent section chunks.
-* **Scanned PDF Fallback:** Detects image-only PDF pages and extracts raster page snapshots (`extracted_media/page_<N>.png`) with fallback text extraction so visual pages remain viewable and citable.
+* **Scanned PDF Fallback:** Detects image-only PDF pages and extracts raster page snapshots (`media/page_<N>.png`) with fallback text extraction so visual pages remain viewable and citable.
 * **Delta Detection:** Compares file SHA-256 hashes against `assets/storage_manifest.json`. Returns `"status": "cached_no_changes"` when all hashes match.
 
 ### 3.2 Universal Document-Intrinsic Knowledge Graph (`scripts/build_knowledge_graph.py`)
@@ -114,7 +114,7 @@ The **Localized Document Knowledge Base and Visual Q&A Skill (`local-doc-kb`)** 
 All paths persisted in manifest and index files are strictly relative to the project root directory:
 
 * `assets/storage_manifest.json`: Maps each `kb_id` to its relative `store_path` (`.kb_store/<kb_id>`) and file SHA-256 checksums.
-* `.kb_store/<kb_id>/chunks.json`: Hierarchical chunks and relative media paths (`extracted_media/...`).
+* `.kb_store/<kb_id>/chunks.json`: Hierarchical chunks and relative media paths (`media/...`).
 * `.kb_store/<kb_id>/vectors.db` & `vectors.npy`: SQLite metadata table and 384-D float32 embedding matrix.
 * `.kb_store/<kb_id>/knowledge_graph.json` & `document_profile.json`: Induced document profile, nodes, and directed edges.
 * `dashboard.html`: Standalone HTML verification interface generated in the project root.

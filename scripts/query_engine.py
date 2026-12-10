@@ -31,6 +31,10 @@ from scripts import (
     DEFAULT_MANIFEST_PATH,
     DEFAULT_STORE_DIR,
     DEFAULT_VECTOR_CONFIG_PATH,
+    atomic_write_text,
+    is_safe_id,
+    resolve_project_file,
+    resolve_safe_kb_dir,
     to_relative_path,
 )
 from scripts.index_vectors import compute_embedding, tokenize_terms
@@ -138,27 +142,54 @@ def resolve_target_kb(
 
 
 def load_vectors_matrix(kb_dir: Path, chunk_count: int, dim: int = 384) -> np.ndarray:
-    """Load chunk embeddings from vectors.npy or reconstruct from vectors.db."""
+    """Load and validate chunk embeddings from vectors.npy or vectors.db; fail closed on mismatch."""
+    if chunk_count == 0:
+        return np.zeros((0, dim), dtype=np.float32)
+
+    errors: list[str] = []
     npy_path = kb_dir / "vectors.npy"
     if npy_path.exists():
-        mat = np.load(str(npy_path))
-        if mat.shape[0] == chunk_count:
-            return mat
+        try:
+            mat = np.load(str(npy_path))
+            if mat.ndim == 2 and mat.shape == (chunk_count, dim):
+                return mat.astype(np.float32, copy=False)
+            errors.append(
+                f"vectors.npy shape mismatch: expected ({chunk_count}, {dim}), got {mat.shape}"
+            )
+        except Exception as exc:
+            errors.append(f"vectors.npy unreadable: {exc}")
 
     db_path = kb_dir / "vectors.db"
-    mat = np.zeros((chunk_count, dim), dtype=np.float32)
     if db_path.exists():
-        conn = sqlite3.connect(str(db_path))
+        mat = np.zeros((chunk_count, dim), dtype=np.float32)
+        loaded_rows: set[int] = set()
         try:
-            cur = conn.cursor()
-            for row_idx, blob in cur.execute(
-                "SELECT row_idx, vector_blob FROM chunk_vectors ORDER BY row_idx ASC"
-            ):
-                if 0 <= row_idx < chunk_count:
-                    mat[row_idx] = np.frombuffer(blob, dtype=np.float32)
-        finally:
-            conn.close()
-    return mat
+            conn = sqlite3.connect(str(db_path))
+            try:
+                cur = conn.cursor()
+                for row_idx, emb_dim, blob in cur.execute(
+                    "SELECT row_idx, embedding_dim, vector_blob FROM chunk_vectors ORDER BY row_idx ASC"
+                ):
+                    if emb_dim != dim or len(blob) != dim * 4:
+                        raise ValueError(
+                            f"vectors.db dimension mismatch at row {row_idx}: expected {dim}, got {emb_dim} ({len(blob)} bytes)"
+                        )
+                    if 0 <= row_idx < chunk_count:
+                        mat[row_idx] = np.frombuffer(blob, dtype=np.float32)
+                        loaded_rows.add(row_idx)
+            finally:
+                conn.close()
+        except sqlite3.Error as exc:
+            errors.append(f"vectors.db unreadable: {exc}")
+        else:
+            if len(loaded_rows) == chunk_count:
+                return mat
+            errors.append(
+                f"vectors.db row count mismatch: expected {chunk_count}, loaded {len(loaded_rows)}"
+            )
+
+    detail = "; ".join(errors) if errors else f"Neither vectors.npy nor vectors.db found in {kb_dir}"
+    raise ValueError(f"Vector index missing or invalid (run index_vectors.py): {detail}")
 
 
 def expand_2hop_subgraph(
@@ -190,9 +221,10 @@ def expand_2hop_subgraph(
         elif set(n.get("chunk_ids", [])) & seed_chunk_ids:
             seed_nodes.add(n["id"])
 
-    # 2-hop BFS traversal
-    visited_nodes: dict[str, int] = {nid: 0 for nid in seed_nodes}
-    frontier = set(seed_nodes)
+    # Deterministic 2-hop BFS traversal across PYTHONHASHSEED values
+    ordered_seeds = sorted(seed_nodes)
+    visited_nodes: dict[str, int] = {nid: 0 for nid in ordered_seeds}
+    frontier: list[str] = ordered_seeds
     active_edges: list[dict[str, Any]] = []
     seen_edge_keys: set[tuple[str, str, str]] = set()
 
@@ -208,7 +240,7 @@ def expand_2hop_subgraph(
                 if neighbor not in visited_nodes and len(visited_nodes) < max_nodes:
                     visited_nodes[neighbor] = hop
                     next_frontier.add(neighbor)
-        frontier = next_frontier
+        frontier = sorted(next_frontier)
 
     # Compute chunk centrality boosts based on participation in the 2-hop neighborhood
     chunk_graph_scores: dict[str, float] = {}
@@ -256,6 +288,7 @@ def expand_2hop_subgraph(
             type_priority.get(node_map[nid].get("type", "ENTITY"), 8),
             visited_nodes[nid],
             -len(adj.get(nid, [])),
+            nid,
         ),
     )[:visual_limit]
 
@@ -290,13 +323,20 @@ def execute_query(
     query: str,
     kb_id: str | None = None,
     kb_name: str | None = None,
-    top_k: int = 4,
+    top_k: int | None = None,
     store_dir: Path = DEFAULT_STORE_DIR,
     manifest_path: Path = DEFAULT_MANIFEST_PATH,
     config_path: Path = DEFAULT_VECTOR_CONFIG_PATH,
     llm_config: dict[str, Any] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Run hybrid search, 2-hop graph expansion, and strict closed-book grounding validation."""
+    if kb_id is not None and not is_safe_id(kb_id):
+        return 2, {
+            "status": "error",
+            "error_code": "INVALID_KB_ID",
+            "message": f"Invalid kb_id '{kb_id}': must match [A-Za-z0-9_-]{{1,128}}.",
+        }
+
     manifest = load_manifest(manifest_path)
     resolved_kb_id, disambig_or_err = resolve_target_kb(manifest, query, kb_id=kb_id, kb_name=kb_name)
     if disambig_or_err is not None:
@@ -304,8 +344,16 @@ def execute_query(
         return code, disambig_or_err
 
     assert resolved_kb_id is not None
+    try:
+        kb_dir = resolve_safe_kb_dir(store_dir, resolved_kb_id)
+    except ValueError as exc:
+        return 2, {
+            "status": "error",
+            "error_code": "INVALID_KB_ID",
+            "message": str(exc),
+        }
+
     kb_entry = manifest["knowledge_bases"][resolved_kb_id]
-    kb_dir = store_dir / resolved_kb_id
     chunks_path = kb_dir / "chunks.json"
     kg_path = kb_dir / "knowledge_graph.json"
 
@@ -316,11 +364,11 @@ def execute_query(
             "message": f"Missing chunks.json in {kb_dir}",
         }
 
-    chunks_payload = json.loads(chunks_path.read_text(encoding="utf-8"))
+    chunks_payload = json.loads(chunks_path.read_text(encoding="utf-8-sig"))
     chunks: list[dict[str, Any]] = chunks_payload.get("chunks", [])
     figures: list[dict[str, Any]] = chunks_payload.get("figures", [])
     kg_data = (
-        json.loads(kg_path.read_text(encoding="utf-8"))
+        json.loads(kg_path.read_text(encoding="utf-8-sig"))
         if kg_path.exists()
         else {"nodes": [], "links": []}
     )
@@ -328,28 +376,56 @@ def execute_query(
     # Load retrieval & grounding gate parameters
     w_vec, w_lex, w_kg = 0.45, 0.40, 0.15
     min_grounding_score = 0.22
+    min_matched_query_terms = 1
     min_term_coverage = 0.25
+    abstention_message = MANDATORY_ABSTENTION_MESSAGE
     dim = 384
-    if config_path.exists():
+    configured_top_k = 4
+    resolved_cfg = resolve_project_file(config_path)
+    if resolved_cfg.exists():
         try:
-            cfg = json.loads(config_path.read_text(encoding="utf-8"))
+            cfg = json.loads(resolved_cfg.read_text(encoding="utf-8-sig"))
             dim = int(cfg.get("embedding_config", {}).get("embedding_dimension", 384))
             r_cfg = cfg.get("retrieval_config", {})
-            top_k = int(r_cfg.get("top_k_chunks", top_k))
+            configured_top_k = int(r_cfg.get("top_k_chunks", 5))
             fw = r_cfg.get("fusion_weights", {})
             w_vec = float(fw.get("dense_vector_similarity", 0.45))
             w_lex = float(fw.get("lexical_bm25_overlap", 0.40))
             w_kg = float(fw.get("knowledge_graph_centrality", 0.15))
             gg = r_cfg.get("grounding_gate", {})
             min_grounding_score = float(gg.get("min_grounding_score", 0.22))
+            min_matched_query_terms = int(gg.get("min_matched_query_terms", 1))
             min_term_coverage = float(gg.get("min_term_coverage_ratio", 0.25))
+            abstention_message = str(gg.get("mandatory_abstention_message") or MANDATORY_ABSTENTION_MESSAGE)
         except Exception:
             pass
+
+    if dim <= 0:
+        return 2, {
+            "status": "error",
+            "error_code": "INVALID_CONFIG",
+            "message": f"Embedding dimension must be > 0, got {dim}",
+        }
+
+    resolved_top_k = configured_top_k if top_k is None else top_k
+    if resolved_top_k < 1:
+        return 2, {
+            "status": "error",
+            "error_code": "INVALID_TOP_K",
+            "message": f"--top-k must be >= 1, got {resolved_top_k}",
+        }
 
     query_terms = tokenize_terms(query)
     query_term_set = set(query_terms)
     query_emb = compute_embedding(query, dim=dim)
-    matrix = load_vectors_matrix(kb_dir, len(chunks), dim=dim)
+    try:
+        matrix = load_vectors_matrix(kb_dir, len(chunks), dim=dim)
+    except ValueError as exc:
+        return 2, {
+            "status": "error",
+            "error_code": "VECTORS_INVALID",
+            "message": str(exc),
+        }
 
     # 1. Dense cosine similarity
     if len(chunks) > 0:
@@ -473,7 +549,7 @@ def execute_query(
         )
 
     scored_chunks.sort(key=lambda item: item["fused_score"], reverse=True)
-    top_candidates = scored_chunks[:top_k]
+    top_candidates = scored_chunks[:resolved_top_k]
 
     # 5. Strict Grounding & Abstention Gate
     union_matched_terms: set[str] = set()
@@ -489,7 +565,7 @@ def execute_query(
     is_grounded = (
         bool(top_candidates)
         and best_score >= min_grounding_score
-        and len(union_matched_terms) >= 1
+        and len(union_matched_terms) >= min_matched_query_terms
         and term_coverage_ratio >= min_term_coverage
         and best_lexical >= 0.20
     )
@@ -509,7 +585,7 @@ def execute_query(
             "grounding_status": "ABSTAINED",
             "top_score": round(best_score, 4),
             "term_coverage_ratio": round(term_coverage_ratio, 4),
-            "answer": MANDATORY_ABSTENTION_MESSAGE,
+            "answer": abstention_message,
             "closed_book_prompt": CLOSED_BOOK_SYSTEM_PROMPT_TEMPLATE,
             "citations": [],
             "figures": [],
@@ -636,7 +712,7 @@ def execute_query(
     profile_path = kb_dir / "document_profile.json"
     if profile_path.exists():
         try:
-            prof = json.loads(profile_path.read_text(encoding="utf-8"))
+            prof = json.loads(profile_path.read_text(encoding="utf-8-sig"))
             corpus_topics = [
                 c["label"] for c in prof.get("induced_domain_concepts", [])[:10] if "label" in c
             ]
@@ -732,9 +808,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--top-k",
-        default=4,
+        default=None,
         type=int,
-        help="Number of top candidate chunks to retrieve.",
+        help="Number of top candidate chunks to retrieve (overrides vector_index_config.json).",
     )
     parser.add_argument(
         "--store-dir",
@@ -765,8 +841,7 @@ def main(argv: list[str] | None = None) -> int:
         manifest_path=args.manifest_path,
     )
     if args.output_json:
-        args.output_json.parent.mkdir(parents=True, exist_ok=True)
-        args.output_json.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        atomic_write_text(args.output_json, json.dumps(payload, indent=2), encoding="utf-8")
     print(json.dumps(payload, indent=2))
     return code
 

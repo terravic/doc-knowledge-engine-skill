@@ -594,17 +594,10 @@
       </div>
       <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; padding: 6px 10px; background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 6px;">
         <span style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--accent-blue); font-weight: 600;">
-          Grounded LLM Synthesizer:
+          Grounded Synthesizer:
         </span>
-        <input
-          type="password"
-          id="llm-api-key-input"
-          class="input-field"
-          placeholder="Optional Cloud/Local LLM API Key (for Neural Grounded Answer Synthesis)"
-          style="flex: 1; min-width: 240px; font-size: 0.76rem; padding: 4px 8px;"
-        />
         <span id="llm-mode-badge" style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-secondary);">
-          Auto (Neural LLM / Local Ollama / Corpus Discourse Engine)
+          Auto (Server LLM Env / Local Ollama / Corpus Discourse Engine)
         </span>
       </div>
       <label for="prompt-edit-input" style="display: block; font-size: 0.82rem; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">
@@ -1644,18 +1637,8 @@
         activePdfDocInstance = null;
         renderedPageCache.clear();
         try {
-          if (!window.pdfjsLib) {
-            await new Promise((resolve, reject) => {
-              const sc = document.createElement("script");
-              sc.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-              sc.onload = resolve;
-              sc.onerror = reject;
-              document.head.appendChild(sc);
-            });
-          }
+          // Use locally bundled pdfjsLib only if already present; never fetch unverified remote CDN scripts.
           if (window.pdfjsLib) {
-            window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-              "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
             const pdfDoc = await window.pdfjsLib.getDocument({ data: buffer.slice(0) }).promise;
             activePdfDocInstance = pdfDoc;
             const maxPages = Math.min(pdfDoc.numPages, 400);
@@ -1864,30 +1847,6 @@
           if (pageEndLines.length >= 5) return true;
         }
         return false;
-      }
-
-      const llmKeyInputEl = document.getElementById("llm-api-key-input");
-      const llmModeBadgeEl = document.getElementById("llm-mode-badge");
-      try {
-        const savedKey = localStorage.getItem("local_doc_kb_llm_key");
-        if (savedKey && llmKeyInputEl) {
-          llmKeyInputEl.value = savedKey;
-          if (llmModeBadgeEl) llmModeBadgeEl.textContent = "Neural LLM Active";
-        }
-      } catch (e) {}
-      if (llmKeyInputEl) {
-        llmKeyInputEl.addEventListener("input", () => {
-          const val = (llmKeyInputEl.value || "").trim();
-          try {
-            if (val) localStorage.setItem("local_doc_kb_llm_key", val);
-            else localStorage.removeItem("local_doc_kb_llm_key");
-          } catch (e) {}
-          if (llmModeBadgeEl) {
-            llmModeBadgeEl.textContent = val
-              ? "Neural LLM Active"
-              : "Auto (Neural LLM / Local Ollama / Corpus Discourse Engine)";
-          }
-        });
       }
 
       function stemWordUniversal(word) {
@@ -2424,7 +2383,6 @@
 
         btnSubmitPromptEl.disabled = true;
         promptWorkingIndEl.style.display = "block";
-        const userLlmKey = llmKeyInputEl ? (llmKeyInputEl.value || "").trim() : "";
 
         try {
           const resp = await fetch(apiBaseUrl + "/api/query", {
@@ -2433,21 +2391,13 @@
             body: JSON.stringify({
               kb_id: activeKbId,
               kb_name: activeKbName,
-              query: queryText,
-              llm_config: { api_key: userLlmKey }
+              query: queryText
             })
           });
           if (!resp.ok) {
             throw new Error("Backend query status " + resp.status);
           }
           const queryPayload = await resp.json();
-          if (userLlmKey && !queryPayload.abstained && queryPayload.citations && queryPayload.citations.length) {
-            const browserLlmAns = await callBrowserLlmSynthesis(queryText, queryPayload.citations);
-            if (browserLlmAns) {
-              queryPayload.answer = browserLlmAns;
-              queryPayload.display_answer = browserLlmAns;
-            }
-          }
           applyDashboardPayload(queryPayload);
         } catch (err) {
           // Universal Corpus-Intrinsic BM25 IDF + Co-Occurrence Proximity + Discourse Structure + LLM Synthesis
@@ -2595,9 +2545,9 @@
                 grounding_status: "ABSTAINED",
                 status_class: "status-abstained",
                 top_score: best ? Math.min(0.45, Math.max(0.0, best.score)) : 0.0,
-                citations: [inBrowserKbStore.chunks[0]],
-                figures: inBrowserKbStore.figures,
-                subgraph: { nodes: inBrowserKbStore.nodes, edges: inBrowserKbStore.edges },
+                citations: [],
+                figures: [],
+                subgraph: { nodes: [], edges: [] },
                 corpus_topics: inBrowserKbStore.topics,
                 chunk_count: inBrowserKbStore.chunks.length,
                 node_count: inBrowserKbStore.nodes.length,

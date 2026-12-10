@@ -14,6 +14,7 @@ import html
 import json
 import logging
 from pathlib import Path
+import re
 import sys
 from typing import Any
 
@@ -25,6 +26,10 @@ from scripts import (
     DEFAULT_DASHBOARD_TEMPLATE_PATH,
     DEFAULT_MANIFEST_PATH,
     DEFAULT_STORE_DIR,
+    atomic_write_text,
+    is_safe_id,
+    resolve_project_file,
+    resolve_safe_kb_dir,
     to_relative_path,
 )
 from scripts.query_engine import execute_query
@@ -36,25 +41,60 @@ logging.basicConfig(
 LOGGER = logging.getLogger("render_dashboard")
 
 
+_ALLOWED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+_SAFE_IMAGE_DATA_URI_PREFIXES = (
+    "data:image/png;base64,",
+    "data:image/jpeg;base64,",
+    "data:image/webp;base64,",
+)
+
+
+def _is_safe_image_data_uri(uri: Any) -> bool:
+    """Return True if uri is a pre-encoded PNG/JPEG/WEBP data URI."""
+    return isinstance(uri, str) and uri.startswith(_SAFE_IMAGE_DATA_URI_PREFIXES)
+
+
+def _detect_image_mime(raw: bytes, suffix: str) -> str:
+    """Validate image magic bytes and return the matching MIME type, or empty string."""
+    if suffix == ".png" and raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if suffix in {".jpg", ".jpeg"} and raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if suffix == ".webp" and len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return ""
+
+
 def _image_to_data_uri(image_path_str: str, store_dir: Path = DEFAULT_STORE_DIR, kb_id: str = "") -> str:
-    """Convert a local PNG/JPG image into an inline base64 data URI for standalone viewing."""
-    if not image_path_str:
-        return ""
-    candidates = [
-        Path(image_path_str),
-        PROJECT_ROOT / image_path_str,
-        store_dir / kb_id / image_path_str if kb_id else Path(image_path_str),
-        store_dir / kb_id / "media" / Path(image_path_str).name if kb_id else Path(image_path_str),
-    ]
-    p = next((c for c in candidates if c.exists() and c.is_file()), None)
-    if p is None:
+    """Convert a KB-contained PNG/JPG/WEBP image into an inline base64 data URI."""
+    if not image_path_str or not is_safe_id(kb_id):
         return ""
     try:
-        encoded = base64.b64encode(p.read_bytes()).decode("ascii")
-        mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
+        kb_dir = resolve_safe_kb_dir(store_dir, kb_id)
+    except ValueError:
+        return ""
+    media_root = (kb_dir / "media").resolve()
+    raw_path = Path(image_path_str)
+    if ".." in raw_path.parts:
+        return ""
+    if raw_path.is_absolute():
+        candidate = raw_path.resolve()
+    else:
+        candidate = (media_root / raw_path.name).resolve()
+    if not candidate.is_relative_to(media_root) or not candidate.is_file():
+        return ""
+    suffix = candidate.suffix.lower()
+    if suffix not in _ALLOWED_IMAGE_EXTS:
+        return ""
+    try:
+        raw = candidate.read_bytes()
+        mime = _detect_image_mime(raw, suffix)
+        if not mime:
+            return ""
+        encoded = base64.b64encode(raw).decode("ascii")
         return f"data:{mime};base64,{encoded}"
     except Exception as exc:
-        LOGGER.warning("Could not encode image %s: %s", p, exc)
+        LOGGER.warning("Could not encode image %s: %s", candidate, exc)
         return ""
 
 
@@ -66,7 +106,7 @@ def render_dashboard(
     api_base_url: str = "http://127.0.0.1:8765",
 ) -> tuple[int, dict[str, Any]]:
     """Render standalone dashboard.html from a query_engine result dictionary or empty state."""
-    resolved_tpl = template_path if template_path.exists() else (PROJECT_ROOT / template_path)
+    resolved_tpl = resolve_project_file(template_path)
     if not resolved_tpl.exists():
         return 2, {
             "status": "error",
@@ -80,6 +120,12 @@ def render_dashboard(
     is_empty = dashboard_mode == "empty"
 
     kb_id = str(query_result.get("kb_id", "awaiting_upload" if is_empty else "unknown_kb"))
+    if not is_empty and not is_safe_id(kb_id):
+        return 2, {
+            "status": "error",
+            "error_code": "INVALID_KB_ID",
+            "message": f"Invalid kb_id for dashboard rendering: {kb_id}",
+        }
     kb_name = str(
         query_result.get(
             "kb_name",
@@ -87,6 +133,12 @@ def render_dashboard(
         )
     )
     query_id = str(query_result.get("query_id", "none" if is_empty else "q000000"))
+    if not is_empty and not is_safe_id(query_id):
+        return 2, {
+            "status": "error",
+            "error_code": "INVALID_QUERY_ID",
+            "message": f"Invalid query_id for dashboard rendering: {query_id}",
+        }
     timestamp = str(query_result.get("timestamp", "2026-09-22T00:00:00Z"))
     user_query = str(
         query_result.get(
@@ -121,9 +173,11 @@ def render_dashboard(
     for cit in query_result.get("citations", []):
         c_copy = dict(cit)
         raw_p = c_copy.get("page_image_path", "")
+        existing_uri = c_copy.get("page_image_uri")
         c_copy["page_image_uri"] = (
-            c_copy.get("page_image_uri")
-            or _image_to_data_uri(raw_p, store_dir=store_dir, kb_id=kb_id)
+            existing_uri
+            if _is_safe_image_data_uri(existing_uri)
+            else _image_to_data_uri(raw_p, store_dir=store_dir, kb_id=kb_id)
         )
         c_copy["page_image_path"] = to_relative_path(raw_p) if raw_p else ""
         enriched_citations.append(c_copy)
@@ -132,9 +186,11 @@ def render_dashboard(
     for fig in query_result.get("figures", []):
         f_copy = dict(fig)
         raw_f = f_copy.get("image_path", "")
+        existing_uri = f_copy.get("image_uri")
         f_copy["image_uri"] = (
-            f_copy.get("image_uri")
-            or _image_to_data_uri(raw_f, store_dir=store_dir, kb_id=kb_id)
+            existing_uri
+            if _is_safe_image_data_uri(existing_uri)
+            else _image_to_data_uri(raw_f, store_dir=store_dir, kb_id=kb_id)
         )
         f_copy["image_path"] = to_relative_path(raw_f) if raw_f else ""
         enriched_figures.append(f_copy)
@@ -172,25 +228,39 @@ def render_dashboard(
         ),
     }
 
-    rendered = (
-        template_html.replace("{{KB_NAME}}", html.escape(kb_name))
-        .replace("{{KB_ID}}", html.escape(kb_id))
-        .replace("{{QUERY_ID}}", html.escape(query_id))
-        .replace("{{TIMESTAMP}}", html.escape(timestamp))
-        .replace("{{STATUS_CLASS}}", status_class)
-        .replace("{{GROUNDING_STATUS}}", grounding_status)
-        .replace("{{TOP_SCORE}}", html.escape(top_score))
-        .replace("{{USER_QUERY}}", html.escape(user_query))
-        .replace("{{SYNTHESIZED_ANSWER}}", html.escape(answer_text))
-        .replace("{{DASHBOARD_JSON_PAYLOAD}}", json.dumps(dashboard_payload, indent=2))
+    safe_json = (
+        json.dumps(dashboard_payload, indent=2)
+        .replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
     )
+    replacements = {
+        "{{KB_NAME}}": html.escape(kb_name, quote=True),
+        "{{KB_ID}}": html.escape(kb_id, quote=True),
+        "{{QUERY_ID}}": html.escape(query_id, quote=True),
+        "{{TIMESTAMP}}": html.escape(timestamp, quote=True),
+        "{{STATUS_CLASS}}": html.escape(status_class, quote=True),
+        "{{GROUNDING_STATUS}}": html.escape(grounding_status, quote=True),
+        "{{TOP_SCORE}}": html.escape(top_score, quote=True),
+        "{{USER_QUERY}}": html.escape(user_query, quote=True),
+        "{{SYNTHESIZED_ANSWER}}": html.escape(answer_text, quote=True),
+        "{{DASHBOARD_JSON_PAYLOAD}}": safe_json,
+    }
+    pattern = re.compile("|".join(re.escape(k) for k in replacements))
+    rendered = pattern.sub(lambda m: replacements[m.group(0)], template_html)
 
-    output_html_path.parent.mkdir(parents=True, exist_ok=True)
-    output_html_path.write_text(rendered, encoding="utf-8")
+    atomic_write_text(output_html_path, rendered, encoding="utf-8")
 
-    kb_snapshot_path = store_dir / kb_id / f"dashboard_{query_id}.html"
-    if not is_empty and (store_dir / kb_id).exists():
-        kb_snapshot_path.write_text(rendered, encoding="utf-8")
+    snapshot_rel: str | None = None
+    if not is_empty and is_safe_id(kb_id) and is_safe_id(query_id):
+        kb_dir = resolve_safe_kb_dir(store_dir, kb_id)
+        if kb_dir.exists():
+            kb_snapshot_path = (kb_dir / f"dashboard_{query_id}.html").resolve()
+            if kb_snapshot_path.is_relative_to(kb_dir):
+                atomic_write_text(kb_snapshot_path, rendered, encoding="utf-8")
+                snapshot_rel = to_relative_path(kb_snapshot_path)
 
     summary = {
         "status": "dashboard_rendered",
@@ -199,11 +269,7 @@ def render_dashboard(
         "query_id": query_id,
         "grounding_status": grounding_status,
         "dashboard_path": to_relative_path(output_html_path),
-        "snapshot_path": (
-            to_relative_path(kb_snapshot_path)
-            if (not is_empty and (store_dir / kb_id).exists())
-            else None
-        ),
+        "snapshot_path": snapshot_rel,
         "citation_count": len(enriched_citations),
         "figure_count": len(enriched_figures),
     }
@@ -325,7 +391,22 @@ def main(argv: list[str] | None = None) -> int:
                 )
             )
             return 2
-        q_res = json.loads(args.query_result_json.read_text(encoding="utf-8"))
+        try:
+            q_res = json.loads(args.query_result_json.read_text(encoding="utf-8-sig"))
+            if not isinstance(q_res, dict):
+                raise ValueError("Query result JSON root must be an object.")
+        except (json.JSONDecodeError, OSError, ValueError) as exc:
+            print(
+                json.dumps(
+                    {
+                        "status": "error",
+                        "error_code": "INVALID_RESULT_JSON",
+                        "message": f"Failed to read query result JSON: {exc}",
+                    },
+                    indent=2,
+                )
+            )
+            return 2
     elif args.query:
         code, q_res = execute_query(
             query=args.query,

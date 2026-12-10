@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import hashlib
 import json
 import logging
 import math
@@ -48,7 +49,14 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from scripts import DEFAULT_KG_SCHEMA_PATH, DEFAULT_STORE_DIR, to_relative_path
+from scripts import (
+    DEFAULT_KG_SCHEMA_PATH,
+    DEFAULT_STORE_DIR,
+    atomic_write_text,
+    resolve_project_file,
+    resolve_safe_kb_dir,
+    to_relative_path,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -85,7 +93,10 @@ STRUCTURAL_REF_WORDS = {
 
 
 def _slug(text: str) -> str:
-    return re.sub(r"[^a-zA-Z0-9]+", "_", text.strip().lower()).strip("_")[:64]
+    cleaned = re.sub(r"[^\w]+", "_", text.strip().lower(), flags=re.UNICODE).strip("_")[:64]
+    if cleaned:
+        return cleaned
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
 
 def _clean_np(raw_np: str) -> tuple[str, str]:
@@ -355,11 +366,14 @@ def analyze_document_corpus(chunks: list[dict[str, Any]]) -> dict[str, Any]:
 
 def export_corpus_digest(kb_id: str, store_dir: Path = DEFAULT_STORE_DIR) -> dict[str, Any]:
     """Export a compact structural digest of the uploaded document for Agent/LLM ontology extraction."""
-    kb_dir = store_dir / kb_id
+    try:
+        kb_dir = resolve_safe_kb_dir(store_dir, kb_id)
+    except ValueError as exc:
+        return {"status": "error", "error_code": "INVALID_KB_ID", "message": str(exc)}
     chunks_path = kb_dir / "chunks.json"
     if not chunks_path.exists():
-        return {"status": "error", "message": f"Missing chunks.json in {kb_dir}"}
-    data = json.loads(chunks_path.read_text(encoding="utf-8"))
+        return {"status": "error", "error_code": "CHUNKS_NOT_FOUND", "message": f"Missing chunks.json in {kb_dir}"}
+    data = json.loads(chunks_path.read_text(encoding="utf-8-sig"))
     chunks = data.get("chunks", [])
     profile = analyze_document_corpus(chunks)
     digest = {
@@ -379,7 +393,7 @@ def export_corpus_digest(kb_id: str, store_dir: Path = DEFAULT_STORE_DIR) -> dic
         "auto_induced_concepts": profile["induced_domain_concepts"][:30],
     }
     digest_path = kb_dir / "corpus_digest.json"
-    digest_path.write_text(json.dumps(digest, indent=2), encoding="utf-8")
+    atomic_write_text(digest_path, json.dumps(digest, indent=2), encoding="utf-8")
     return digest
 
 
@@ -597,7 +611,43 @@ def build_knowledge_graph(
     agent_ontology_path: Path | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Understand the ingested document corpus and build its localized Knowledge Graph."""
-    kb_dir = store_dir / kb_id
+    try:
+        kb_dir = resolve_safe_kb_dir(store_dir, kb_id)
+    except ValueError as exc:
+        err = {
+            "status": "error",
+            "error_code": "INVALID_KB_ID",
+            "message": str(exc),
+        }
+        LOGGER.error(err["message"])
+        return 2, err
+
+    resolved_schema = resolve_project_file(schema_path)
+    if not resolved_schema.exists():
+        err = {
+            "status": "error",
+            "error_code": "KG_SCHEMA_NOT_FOUND",
+            "message": f"KG schema file missing at {schema_path}",
+        }
+        LOGGER.error(err["message"])
+        return 2, err
+    try:
+        schema_data = json.loads(resolved_schema.read_text(encoding="utf-8-sig"))
+        if (
+            not isinstance(schema_data, dict)
+            or not isinstance(schema_data.get("node_types"), dict)
+            or not isinstance(schema_data.get("edge_types"), dict)
+        ):
+            raise ValueError("Schema missing node_types or edge_types object.")
+    except Exception as exc:
+        err = {
+            "status": "error",
+            "error_code": "INVALID_KG_SCHEMA",
+            "message": f"Invalid KG schema at {resolved_schema}: {exc}",
+        }
+        LOGGER.error(err["message"])
+        return 2, err
+
     chunks_path = kb_dir / "chunks.json"
     if not chunks_path.exists():
         err = {
@@ -608,23 +658,41 @@ def build_knowledge_graph(
         LOGGER.error(err["message"])
         return 2, err
 
-    data = json.loads(chunks_path.read_text(encoding="utf-8"))
+    data = json.loads(chunks_path.read_text(encoding="utf-8-sig"))
     chunks: list[dict[str, Any]] = data.get("chunks", [])
     figures: list[dict[str, Any]] = data.get("figures", [])
 
     # Pass 1: Distributional & Syntactic-Frame Document Understanding
     corpus_profile = analyze_document_corpus(chunks)
 
-    if domain_profile_path and domain_profile_path.exists():
+    if domain_profile_path is not None:
+        if not domain_profile_path.exists():
+            err = {
+                "status": "error",
+                "error_code": "DOMAIN_PROFILE_NOT_FOUND",
+                "message": f"Domain profile file not found: {domain_profile_path}",
+            }
+            LOGGER.error(err["message"])
+            return 2, err
         try:
-            custom_profile = json.loads(domain_profile_path.read_text(encoding="utf-8"))
+            custom_profile = json.loads(domain_profile_path.read_text(encoding="utf-8-sig"))
+            if not isinstance(custom_profile, dict):
+                raise ValueError("Domain profile root must be a JSON object.")
             extra_concepts = custom_profile.get("induced_domain_concepts", [])
+            if not isinstance(extra_concepts, list):
+                raise ValueError("'induced_domain_concepts' must be a list.")
             corpus_profile["induced_domain_concepts"].extend(extra_concepts)
         except Exception as exc:
-            LOGGER.warning("Could not merge custom domain profile %s: %s", domain_profile_path, exc)
+            err = {
+                "status": "error",
+                "error_code": "INVALID_DOMAIN_PROFILE",
+                "message": f"Failed to load domain profile {domain_profile_path}: {exc}",
+            }
+            LOGGER.error(err["message"])
+            return 2, err
 
     profile_out_path = kb_dir / "document_profile.json"
-    profile_out_path.write_text(json.dumps(corpus_profile, indent=2), encoding="utf-8")
+    atomic_write_text(profile_out_path, json.dumps(corpus_profile, indent=2), encoding="utf-8")
 
     nodes_by_id: dict[str, dict[str, Any]] = {}
     edges: list[dict[str, Any]] = []
@@ -737,20 +805,27 @@ def build_knowledge_graph(
             chunk_id=meth["chunk_id"],
         )
 
+    chunk_meta = {
+        c["chunk_id"]: (c.get("doc_name", ""), int(c.get("page_number", 1)))
+        for c in chunks
+    }
+
     # Add partitive "<Child> of the <Parent>" hierarchy links discovered in Pass 1
     for child_lbl, parent_lbl, cid in corpus_profile.get("part_of_pairs", []):
         c_id = f"comp_{_slug(child_lbl)}"
         p_id = f"comp_{_slug(parent_lbl)}"
-        add_node(c_id, "COMPONENT", child_lbl, chunk_id=cid)
-        add_node(p_id, "COMPONENT", parent_lbl, chunk_id=cid)
+        c_doc, c_page = chunk_meta.get(cid, ("", 1))
+        add_node(c_id, "COMPONENT", child_lbl, doc_name=c_doc, page_number=c_page, chunk_id=cid)
+        add_node(p_id, "COMPONENT", parent_lbl, doc_name=c_doc, page_number=c_page, chunk_id=cid)
         add_edge(c_id, p_id, "PART_OF", weight=0.9, chunk_id=cid)
 
     # Add prepositional relational bridges ("<NP1> to/into/onto/with the <NP2>") discovered in Pass 1
     for src_lbl, rel_type, dst_lbl, cid in corpus_profile.get("relational_triples", []):
         s_id = f"comp_{_slug(src_lbl)}"
         d_id = f"comp_{_slug(dst_lbl)}"
-        add_node(s_id, "COMPONENT", src_lbl, chunk_id=cid)
-        add_node(d_id, "COMPONENT", dst_lbl, chunk_id=cid)
+        c_doc, c_page = chunk_meta.get(cid, ("", 1))
+        add_node(s_id, "COMPONENT", src_lbl, doc_name=c_doc, page_number=c_page, chunk_id=cid)
+        add_node(d_id, "COMPONENT", dst_lbl, doc_name=c_doc, page_number=c_page, chunk_id=cid)
         add_edge(s_id, d_id, rel_type, weight=0.88, chunk_id=cid)
 
     # Add structured table row entities and specifications
@@ -816,10 +891,22 @@ def build_knowledge_graph(
                 add_edge(sec_id, target_fig_id, "DEPICTED_IN", weight=0.9, chunk_id=chunk_id)
 
     # Merge optional Agent/LLM-extracted nodes and edges (--agent-ontology)
-    if agent_ontology_path and agent_ontology_path.exists():
+    if agent_ontology_path is not None:
+        if not agent_ontology_path.exists():
+            err = {
+                "status": "error",
+                "error_code": "AGENT_ONTOLOGY_NOT_FOUND",
+                "message": f"Agent ontology file not found: {agent_ontology_path}",
+            }
+            LOGGER.error(err["message"])
+            return 2, err
         try:
-            agent_ont = json.loads(agent_ontology_path.read_text(encoding="utf-8"))
+            agent_ont = json.loads(agent_ontology_path.read_text(encoding="utf-8-sig"))
+            if not isinstance(agent_ont, dict):
+                raise ValueError("Agent ontology root must be a JSON object.")
             for anode in agent_ont.get("nodes", []):
+                if not isinstance(anode, dict) or not anode.get("id"):
+                    raise ValueError("Each ontology node must be an object with a non-empty 'id'.")
                 add_node(
                     anode["id"],
                     anode.get("type", "COMPONENT"),
@@ -829,6 +916,8 @@ def build_knowledge_graph(
                     chunk_id=anode.get("chunk_id", ""),
                 )
             for aedge in agent_ont.get("edges", []):
+                if not isinstance(aedge, dict) or not aedge.get("source") or not aedge.get("target"):
+                    raise ValueError("Each ontology edge must be an object with 'source' and 'target'.")
                 add_edge(
                     aedge["source"],
                     aedge["target"],
@@ -837,14 +926,20 @@ def build_knowledge_graph(
                     chunk_id=aedge.get("chunk_id", ""),
                 )
         except Exception as exc:
-            LOGGER.warning("Could not merge agent ontology %s: %s", agent_ontology_path, exc)
+            err = {
+                "status": "error",
+                "error_code": "INVALID_AGENT_ONTOLOGY",
+                "message": f"Failed to load agent ontology {agent_ontology_path}: {exc}",
+            }
+            LOGGER.error(err["message"])
+            return 2, err
 
     graph_payload = {
         "@context": "https://schema.org/",
         "kb_id": kb_id,
         "directed": True,
         "multigraph": False,
-        "schema_path": to_relative_path(schema_path),
+        "schema_path": to_relative_path(resolved_schema),
         "document_profile": {
             "document_count": corpus_profile["document_count"],
             "discovered_acronyms": corpus_profile["discovered_acronyms"],
@@ -856,7 +951,7 @@ def build_knowledge_graph(
     }
 
     kg_out_path = kb_dir / "knowledge_graph.json"
-    kg_out_path.write_text(json.dumps(graph_payload, indent=2), encoding="utf-8")
+    atomic_write_text(kg_out_path, json.dumps(graph_payload, indent=2), encoding="utf-8")
 
     summary = {
         "status": "graph_built",
@@ -917,7 +1012,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.prepare_digest:
         digest = export_corpus_digest(kb_id=args.kb_id, store_dir=args.store_dir)
         print(json.dumps(digest, indent=2))
-        return 0
+        return 2 if digest.get("status") == "error" else 0
 
     code, summary = build_knowledge_graph(
         kb_id=args.kb_id,

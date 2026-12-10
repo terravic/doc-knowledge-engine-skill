@@ -31,11 +31,14 @@ from scripts import (
     DEFAULT_DASHBOARD_TEMPLATE_PATH,
     DEFAULT_MANIFEST_PATH,
     DEFAULT_STORE_DIR,
+    is_safe_id,
+    resolve_safe_kb_dir,
     to_relative_path,
 )
 from scripts.build_knowledge_graph import build_knowledge_graph
 from scripts.index_vectors import index_vectors
 from scripts.ingest_documents import ingest_documents, slugify_kb_id
+from scripts.llm_client import _parse_bool
 from scripts.query_engine import execute_query
 from scripts.render_dashboard import (
     _image_to_data_uri,
@@ -49,12 +52,41 @@ logging.basicConfig(
 )
 LOGGER = logging.getLogger("serve_dashboard")
 
+MAX_REQUEST_BODY_BYTES = 50 * 1024 * 1024
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
 _JOBS_LOCK = threading.Lock()
 _JOBS: dict[str, dict[str, Any]] = {}
+_STATE_LOCK = threading.Lock()
 _ACTIVE_STATE: dict[str, Any] = {
     "active_kb_id": None,
     "active_kb_name": None,
 }
+
+
+def _allowed_cors_origin(origin: str | None, port: int) -> str | None:
+    """Return origin if it is a same-port loopback HTTP origin, else None."""
+    if not origin:
+        return None
+    cleaned = origin.strip()
+    try:
+        parsed = urllib.parse.urlparse(cleaned)
+        origin_port = parsed.port or 80
+    except ValueError:
+        return None
+    if (
+        parsed.scheme != "http"
+        or parsed.hostname not in _LOOPBACK_HOSTS
+        or origin_port != port
+        or parsed.path
+        or parsed.params
+        or parsed.query
+        or parsed.fragment
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        return None
+    return cleaned
 
 
 def _sanitize_filename(filename: str) -> str:
@@ -69,17 +101,30 @@ def _humanize_kb_name(filename: str) -> str:
     return words.title() if words else "Uploaded Document KB"
 
 
-def _set_job_state(job_id: str, **updates: Any) -> None:
-    with _JOBS_LOCK:
-        if job_id in _JOBS:
-            _JOBS[job_id].update(updates)
-            _JOBS[job_id]["updated_at"] = datetime.now(timezone.utc).isoformat()
+def _set_job_state(
+    job_id: str,
+    jobs: dict[str, dict[str, Any]] | None = None,
+    jobs_lock: threading.Lock | None = None,
+    **updates: Any,
+) -> None:
+    store = _JOBS if jobs is None else jobs
+    lock = _JOBS_LOCK if jobs_lock is None else jobs_lock
+    with lock:
+        if job_id in store:
+            store[job_id].update(updates)
+            store[job_id]["updated_at"] = datetime.now(timezone.utc).isoformat()
 
 
-def get_job_status(job_id: str) -> dict[str, Any] | None:
+def get_job_status(
+    job_id: str,
+    jobs: dict[str, dict[str, Any]] | None = None,
+    jobs_lock: threading.Lock | None = None,
+) -> dict[str, Any] | None:
     """Return a snapshot of an upload/build job's progress and status."""
-    with _JOBS_LOCK:
-        job = _JOBS.get(job_id)
+    store = _JOBS if jobs is None else jobs
+    lock = _JOBS_LOCK if jobs_lock is None else jobs_lock
+    with lock:
+        job = store.get(job_id)
         return dict(job) if job is not None else None
 
 
@@ -91,21 +136,21 @@ def _build_initial_kb_ready_payload(
     api_base_url: str,
 ) -> dict[str, Any]:
     """Assemble the initial KB overview payload when document processing completes."""
-    kb_dir = store_dir / kb_id
+    kb_dir = resolve_safe_kb_dir(store_dir, kb_id)
     chunks_path = kb_dir / "chunks.json"
     kg_path = kb_dir / "knowledge_graph.json"
 
     chunks_data: dict[str, Any] = {}
     if chunks_path.exists():
         try:
-            chunks_data = json.loads(chunks_path.read_text(encoding="utf-8"))
+            chunks_data = json.loads(chunks_path.read_text(encoding="utf-8-sig"))
         except Exception:
             chunks_data = {}
 
     kg_data: dict[str, Any] = {}
     if kg_path.exists():
         try:
-            kg_data = json.loads(kg_path.read_text(encoding="utf-8"))
+            kg_data = json.loads(kg_path.read_text(encoding="utf-8-sig"))
         except Exception:
             kg_data = {}
 
@@ -148,10 +193,17 @@ def _build_initial_kb_ready_payload(
         if e.get("source") in preview_node_ids and e.get("target") in preview_node_ids
     ][:28]
 
-    corpus_topics = (
+    raw_topics = (
         kg_data.get("corpus_topics")
-        or kg_data.get("document_profile", {}).get("induced_domain_concepts", [])
+        or kg_data.get("document_profile", {}).get("top_induced_concepts")
+        or kg_data.get("document_profile", {}).get("induced_domain_concepts")
+        or []
     )
+    corpus_topics = [
+        str(t.get("label", "")) if isinstance(t, dict) else str(t)
+        for t in raw_topics
+        if (isinstance(t, dict) and t.get("label")) or (isinstance(t, str) and t.strip())
+    ]
     if not corpus_topics:
         corpus_topics = [
             str(n.get("label", ""))
@@ -201,11 +253,19 @@ def _execute_upload_job(
     manifest_path: Path,
     dashboard_html_path: Path,
     api_base_url: str,
+    jobs: dict[str, dict[str, Any]] | None = None,
+    jobs_lock: threading.Lock | None = None,
+    active_state: dict[str, Any] | None = None,
+    state_lock: threading.Lock | None = None,
 ) -> None:
     """Execute ingestion, Knowledge Graph induction, and vector indexing with stage telemetry."""
+    state_dict = _ACTIVE_STATE if active_state is None else active_state
+    s_lock = _STATE_LOCK if state_lock is None else state_lock
     try:
         _set_job_state(
             job_id,
+            jobs=jobs,
+            jobs_lock=jobs_lock,
             status="running",
             progress=22,
             stage="ingest",
@@ -222,6 +282,8 @@ def _execute_upload_job(
         if ing_code != 0:
             _set_job_state(
                 job_id,
+                jobs=jobs,
+                jobs_lock=jobs_lock,
                 status="error",
                 progress=100,
                 stage="error",
@@ -232,6 +294,8 @@ def _execute_upload_job(
 
         _set_job_state(
             job_id,
+            jobs=jobs,
+            jobs_lock=jobs_lock,
             status="running",
             progress=58,
             stage="knowledge_graph",
@@ -244,6 +308,8 @@ def _execute_upload_job(
         if kg_code != 0:
             _set_job_state(
                 job_id,
+                jobs=jobs,
+                jobs_lock=jobs_lock,
                 status="error",
                 progress=100,
                 stage="error",
@@ -254,6 +320,8 @@ def _execute_upload_job(
 
         _set_job_state(
             job_id,
+            jobs=jobs,
+            jobs_lock=jobs_lock,
             status="running",
             progress=84,
             stage="index_vectors",
@@ -266,6 +334,8 @@ def _execute_upload_job(
         if vec_code != 0:
             _set_job_state(
                 job_id,
+                jobs=jobs,
+                jobs_lock=jobs_lock,
                 status="error",
                 progress=100,
                 stage="error",
@@ -287,11 +357,14 @@ def _execute_upload_job(
             store_dir=store_dir,
             api_base_url=api_base_url,
         )
-        _ACTIVE_STATE["active_kb_id"] = kb_id
-        _ACTIVE_STATE["active_kb_name"] = kb_name
+        with s_lock:
+            state_dict["active_kb_id"] = kb_id
+            state_dict["active_kb_name"] = kb_name
 
         _set_job_state(
             job_id,
+            jobs=jobs,
+            jobs_lock=jobs_lock,
             status="completed",
             progress=100,
             stage="ready",
@@ -305,6 +378,8 @@ def _execute_upload_job(
         LOGGER.exception("Upload job %s failed", job_id)
         _set_job_state(
             job_id,
+            jobs=jobs,
+            jobs_lock=jobs_lock,
             status="error",
             progress=100,
             stage="error",
@@ -321,17 +396,21 @@ def start_upload_job(
     dashboard_html_path: Path = PROJECT_ROOT / "dashboard.html",
     api_base_url: str = "http://127.0.0.1:8765",
     async_mode: bool = True,
+    jobs: dict[str, dict[str, Any]] | None = None,
+    jobs_lock: threading.Lock | None = None,
+    active_state: dict[str, Any] | None = None,
+    state_lock: threading.Lock | None = None,
 ) -> dict[str, Any]:
-    """Save an uploaded document and start or run the KB construction job."""
+    """Save an uploaded document to a job-scoped directory and start or run KB construction."""
     safe_name = _sanitize_filename(filename)
-    uploads_dir = store_dir / "uploads"
-    uploads_dir.mkdir(parents=True, exist_ok=True)
-    saved_path = uploads_dir / safe_name
+    job_id = "job_" + uuid.uuid4().hex[:10]
+    job_upload_dir = store_dir / "uploads" / job_id
+    job_upload_dir.mkdir(parents=True, exist_ok=True)
+    saved_path = job_upload_dir / safe_name
     saved_path.write_bytes(file_bytes)
 
     resolved_kb_name = (kb_name or "").strip() or _humanize_kb_name(safe_name)
     resolved_kb_id = slugify_kb_id(resolved_kb_name)
-    job_id = "job_" + uuid.uuid4().hex[:10]
 
     initial_job = {
         "job_id": job_id,
@@ -344,38 +423,36 @@ def start_upload_job(
         "kb_name": resolved_kb_name,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
-    with _JOBS_LOCK:
-        _JOBS[job_id] = initial_job
+    store = _JOBS if jobs is None else jobs
+    lock = _JOBS_LOCK if jobs_lock is None else jobs_lock
+    with lock:
+        store[job_id] = initial_job
 
+    worker_kwargs = {
+        "job_id": job_id,
+        "saved_path": saved_path,
+        "kb_name": resolved_kb_name,
+        "kb_id": resolved_kb_id,
+        "store_dir": store_dir,
+        "manifest_path": manifest_path,
+        "dashboard_html_path": dashboard_html_path,
+        "api_base_url": api_base_url,
+        "jobs": store,
+        "jobs_lock": lock,
+        "active_state": active_state,
+        "state_lock": state_lock,
+    }
     if async_mode:
         worker = threading.Thread(
             target=_execute_upload_job,
-            kwargs={
-                "job_id": job_id,
-                "saved_path": saved_path,
-                "kb_name": resolved_kb_name,
-                "kb_id": resolved_kb_id,
-                "store_dir": store_dir,
-                "manifest_path": manifest_path,
-                "dashboard_html_path": dashboard_html_path,
-                "api_base_url": api_base_url,
-            },
+            kwargs=worker_kwargs,
             daemon=True,
         )
         worker.start()
     else:
-        _execute_upload_job(
-            job_id=job_id,
-            saved_path=saved_path,
-            kb_name=resolved_kb_name,
-            kb_id=resolved_kb_id,
-            store_dir=store_dir,
-            manifest_path=manifest_path,
-            dashboard_html_path=dashboard_html_path,
-            api_base_url=api_base_url,
-        )
+        _execute_upload_job(**worker_kwargs)
 
-    return get_job_status(job_id) or initial_job
+    return get_job_status(job_id, jobs=store, jobs_lock=lock) or initial_job
 
 
 def execute_interactive_query(
@@ -387,9 +464,20 @@ def execute_interactive_query(
     dashboard_html_path: Path = PROJECT_ROOT / "dashboard.html",
     api_base_url: str = "http://127.0.0.1:8765",
     llm_config: dict[str, Any] | None = None,
+    active_state: dict[str, Any] | None = None,
+    state_lock: threading.Lock | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Run query_engine.py for a user prompt, update dashboard.html, and return enriched payload."""
-    target_kb_id = kb_id or _ACTIVE_STATE.get("active_kb_id")
+    state_dict = _ACTIVE_STATE if active_state is None else active_state
+    s_lock = _STATE_LOCK if state_lock is None else state_lock
+    if kb_id:
+        target_kb_id: str | None = kb_id
+    elif kb_name:
+        target_kb_id = None
+    else:
+        with s_lock:
+            target_kb_id = state_dict.get("active_kb_id")
+
     code, q_res = execute_query(
         query=query,
         kb_id=target_kb_id,
@@ -407,24 +495,7 @@ def execute_interactive_query(
     grounding_status = "ABSTAINED" if abstained else "GROUNDED"
     status_class = "status-abstained" if abstained else "status-grounded"
 
-    enriched_citations: list[dict[str, Any]] = []
-    for cit in q_res.get("citations", []):
-        c_copy = dict(cit)
-        raw_p = c_copy.get("page_image_path", "")
-        c_copy["page_image_uri"] = _image_to_data_uri(raw_p, store_dir=store_dir, kb_id=resolved_kb_id)
-        c_copy["page_image_path"] = to_relative_path(raw_p) if raw_p else ""
-        enriched_citations.append(c_copy)
-
-    enriched_figures: list[dict[str, Any]] = []
-    for fig in q_res.get("figures", []):
-        f_copy = dict(fig)
-        raw_f = f_copy.get("image_path") or f_copy.get("media_path", "")
-        f_copy["image_uri"] = _image_to_data_uri(raw_f, store_dir=store_dir, kb_id=resolved_kb_id)
-        f_copy["image_path"] = to_relative_path(raw_f) if raw_f else ""
-        if f_copy["image_uri"]:
-            enriched_figures.append(f_copy)
-
-    # Load KB totals so header counters and fallback visuals are always populated
+    # Load KB totals for header counters and grounded fallback visuals
     kb_overview = _build_initial_kb_ready_payload(
         kb_id=resolved_kb_id,
         kb_name=resolved_kb_name,
@@ -432,12 +503,35 @@ def execute_interactive_query(
         store_dir=store_dir,
         api_base_url=api_base_url,
     )
-    if not enriched_figures:
-        enriched_figures = kb_overview.get("figures", [])
 
-    q_subgraph = q_res.get("subgraph", {"nodes": [], "edges": []})
-    if not q_subgraph.get("nodes"):
-        q_subgraph = kb_overview.get("subgraph", {"nodes": [], "edges": []})
+    if abstained:
+        enriched_citations: list[dict[str, Any]] = []
+        enriched_figures: list[dict[str, Any]] = []
+        q_subgraph: dict[str, Any] = {"nodes": [], "edges": []}
+    else:
+        enriched_citations = []
+        for cit in q_res.get("citations", []):
+            c_copy = dict(cit)
+            raw_p = c_copy.get("page_image_path", "")
+            c_copy["page_image_uri"] = _image_to_data_uri(raw_p, store_dir=store_dir, kb_id=resolved_kb_id)
+            c_copy["page_image_path"] = to_relative_path(raw_p) if raw_p else ""
+            enriched_citations.append(c_copy)
+
+        enriched_figures = []
+        for fig in q_res.get("figures", []):
+            f_copy = dict(fig)
+            raw_f = f_copy.get("image_path") or f_copy.get("media_path", "")
+            f_copy["image_uri"] = _image_to_data_uri(raw_f, store_dir=store_dir, kb_id=resolved_kb_id)
+            f_copy["image_path"] = to_relative_path(raw_f) if raw_f else ""
+            if f_copy["image_uri"]:
+                enriched_figures.append(f_copy)
+
+        if not enriched_figures:
+            enriched_figures = kb_overview.get("figures", [])
+
+        q_subgraph = q_res.get("subgraph", {"nodes": [], "edges": []})
+        if not q_subgraph.get("nodes"):
+            q_subgraph = kb_overview.get("subgraph", {"nodes": [], "edges": []})
 
     q_res_enriched = dict(q_res)
     if q_res.get("display_answer") and not abstained:
@@ -473,39 +567,53 @@ def create_dashboard_server(
     start_empty: bool = True,
 ) -> ThreadingHTTPServer:
     """Create and configure a ThreadingHTTPServer for interactive UI uploads and queries."""
-    api_base_url = f"http://{host}:{port}"
-    if start_empty or not dashboard_html_path.exists():
-        render_empty_dashboard(
-            output_html_path=dashboard_html_path,
-            store_dir=store_dir,
-            api_base_url=api_base_url,
-        )
+    server_jobs: dict[str, dict[str, Any]] = {}
+    server_jobs_lock = threading.Lock()
+    server_active_state: dict[str, Any] = {
+        "active_kb_id": None,
+        "active_kb_name": None,
+    }
+    server_state_lock = threading.Lock()
+    runtime_ctx: dict[str, Any] = {"api_base_url": f"http://{host}:{port}", "actual_port": port}
 
     class DashboardRequestHandler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args: Any) -> None:
             LOGGER.info("%s - %s", self.address_string(), fmt % args)
+
+        def _cors_origin(self) -> str | None:
+            return _allowed_cors_origin(self.headers.get("Origin"), int(runtime_ctx["actual_port"]))
+
+        def _send_cors_headers(self) -> None:
+            allowed = self._cors_origin()
+            if allowed:
+                self.send_header("Access-Control-Allow-Origin", allowed)
+                self.send_header("Vary", "Origin")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
         def _send_json(self, status_code: int, payload: dict[str, Any]) -> None:
             raw = json.dumps(payload).encode("utf-8")
             self.send_response(status_code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self._send_cors_headers()
             self.end_headers()
             self.wfile.write(raw)
 
         def do_OPTIONS(self) -> None:
+            origin = self.headers.get("Origin")
+            if origin and not self._cors_origin():
+                self.send_response(403)
+                self.end_headers()
+                return
             self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self._send_cors_headers()
             self.end_headers()
 
         def do_GET(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
             route = parsed.path
+            api_base_url = str(runtime_ctx["api_base_url"])
 
             if route in ("/", "/dashboard.html"):
                 if not dashboard_html_path.exists():
@@ -518,25 +626,28 @@ def create_dashboard_server(
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(html_bytes)))
-                self.send_header("Access-Control-Allow-Origin", "*")
+                self._send_cors_headers()
                 self.end_headers()
                 self.wfile.write(html_bytes)
                 return
 
             if route == "/api/health":
+                with server_state_lock:
+                    active_kb_id = server_active_state.get("active_kb_id")
+                    active_kb_name = server_active_state.get("active_kb_name")
                 self._send_json(
                     200,
                     {
                         "status": "ok",
-                        "active_kb_id": _ACTIVE_STATE.get("active_kb_id"),
-                        "active_kb_name": _ACTIVE_STATE.get("active_kb_name"),
+                        "active_kb_id": active_kb_id,
+                        "active_kb_name": active_kb_name,
                     },
                 )
                 return
 
             if route.startswith("/api/job/"):
                 job_id = route.split("/api/job/", 1)[1].strip("/")
-                job = get_job_status(job_id)
+                job = get_job_status(job_id, jobs=server_jobs, jobs_lock=server_jobs_lock)
                 if job is None:
                     self._send_json(404, {"status": "error", "message": f"Job not found: {job_id}"})
                 else:
@@ -546,29 +657,60 @@ def create_dashboard_server(
             self._send_json(404, {"status": "error", "message": f"Unknown route: {route}"})
 
         def do_POST(self) -> None:
+            origin = self.headers.get("Origin")
+            if origin and not self._cors_origin():
+                self._send_json(403, {"status": "error", "message": "Cross-origin requests are not allowed."})
+                return
+
             parsed = urllib.parse.urlparse(self.path)
             route = parsed.path
-            length = int(self.headers.get("Content-Length", "0"))
-            raw_body = self.rfile.read(length) if length > 0 else b"{}"
+            api_base_url = str(runtime_ctx["api_base_url"])
 
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send_json(400, {"status": "error", "message": "Invalid Content-Length header."})
+                return
+            if length < 0:
+                self._send_json(400, {"status": "error", "message": "Invalid Content-Length header."})
+                return
+            if length > MAX_REQUEST_BODY_BYTES:
+                self._send_json(413, {"status": "error", "message": "Payload exceeds maximum allowed size."})
+                return
+
+            raw_body = self.rfile.read(length) if length > 0 else b"{}"
             try:
                 body = json.loads(raw_body.decode("utf-8"))
             except Exception as exc:
                 self._send_json(400, {"status": "error", "message": f"Invalid JSON payload: {exc}"})
                 return
+            if not isinstance(body, dict):
+                self._send_json(400, {"status": "error", "message": "Request body must be a JSON object."})
+                return
 
             if route == "/api/upload":
-                filename = str(body.get("filename", "")).strip()
-                content_b64 = str(body.get("content_base64", "")).strip()
+                raw_filename = body.get("filename")
+                raw_b64 = body.get("content_base64")
                 kb_name = body.get("kb_name")
+                if not isinstance(raw_filename, str) or not isinstance(raw_b64, str):
+                    self._send_json(
+                        400,
+                        {"status": "error", "message": "'filename' and 'content_base64' must be strings."},
+                    )
+                    return
+                filename = raw_filename.strip()
+                content_b64 = raw_b64.strip()
                 if not filename or not content_b64:
                     self._send_json(
                         400,
                         {"status": "error", "message": "Both 'filename' and 'content_base64' are required."},
                     )
                     return
+                if kb_name is not None and not isinstance(kb_name, str):
+                    self._send_json(400, {"status": "error", "message": "'kb_name' must be a string."})
+                    return
                 try:
-                    file_bytes = base64.b64decode(content_b64)
+                    file_bytes = base64.b64decode(content_b64, validate=True)
                 except Exception as exc:
                     self._send_json(400, {"status": "error", "message": f"Invalid base64 file content: {exc}"})
                     return
@@ -582,18 +724,61 @@ def create_dashboard_server(
                     dashboard_html_path=dashboard_html_path,
                     api_base_url=api_base_url,
                     async_mode=True,
+                    jobs=server_jobs,
+                    jobs_lock=server_jobs_lock,
+                    active_state=server_active_state,
+                    state_lock=server_state_lock,
                 )
                 self._send_json(202, job_info)
                 return
 
             if route == "/api/query":
-                query_text = str(body.get("query", "")).strip()
-                kb_id = body.get("kb_id")
-                kb_name = body.get("kb_name")
-                llm_config = body.get("llm_config") if isinstance(body.get("llm_config"), dict) else None
-                if not query_text:
+                raw_query = body.get("query")
+                if not isinstance(raw_query, str) or not raw_query.strip():
                     self._send_json(400, {"status": "error", "message": "Query prompt cannot be empty."})
                     return
+                query_text = raw_query.strip()
+                kb_id = body.get("kb_id")
+                kb_name = body.get("kb_name")
+                if kb_id is not None and (not isinstance(kb_id, str) or not is_safe_id(kb_id)):
+                    self._send_json(400, {"status": "error", "message": "Invalid 'kb_id' parameter."})
+                    return
+                if kb_name is not None and not isinstance(kb_name, str):
+                    self._send_json(400, {"status": "error", "message": "'kb_name' must be a string."})
+                    return
+
+                raw_llm_cfg = body.get("llm_config")
+                safe_llm_config: dict[str, Any] | None = None
+                if raw_llm_cfg is not None:
+                    if not isinstance(raw_llm_cfg, dict):
+                        self._send_json(400, {"status": "error", "message": "'llm_config' must be a JSON object."})
+                        return
+                    if "api_url" in raw_llm_cfg or "ollama_host" in raw_llm_cfg:
+                        self._send_json(
+                            400,
+                            {
+                                "status": "error",
+                                "message": "Overriding 'api_url' or 'ollama_host' over HTTP is not permitted.",
+                            },
+                        )
+                        return
+                    safe_llm_config = {}
+                    for key in ("model", "ollama_model"):
+                        if key in raw_llm_cfg and raw_llm_cfg[key] is not None:
+                            if not isinstance(raw_llm_cfg[key], str):
+                                self._send_json(
+                                    400,
+                                    {"status": "error", "message": f"llm_config.{key} must be a string."},
+                                )
+                                return
+                            safe_llm_config[key] = raw_llm_cfg[key]
+                    if "use_ollama" in raw_llm_cfg:
+                        try:
+                            safe_llm_config["use_ollama"] = _parse_bool(raw_llm_cfg["use_ollama"])
+                        except ValueError as exc:
+                            self._send_json(400, {"status": "error", "message": str(exc)})
+                            return
+
                 code, q_payload = execute_interactive_query(
                     query=query_text,
                     kb_id=kb_id,
@@ -602,7 +787,9 @@ def create_dashboard_server(
                     manifest_path=manifest_path,
                     dashboard_html_path=dashboard_html_path,
                     api_base_url=api_base_url,
-                    llm_config=llm_config,
+                    llm_config=safe_llm_config,
+                    active_state=server_active_state,
+                    state_lock=server_state_lock,
                 )
                 http_code = 200 if code == 0 else 400
                 self._send_json(http_code, q_payload)
@@ -610,7 +797,19 @@ def create_dashboard_server(
 
             self._send_json(404, {"status": "error", "message": f"Unknown POST route: {route}"})
 
-    return ThreadingHTTPServer((host, port), DashboardRequestHandler)
+    server = ThreadingHTTPServer((host, port), DashboardRequestHandler)
+    actual_port = server.server_address[1]
+    url_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+    actual_api_base_url = f"http://{url_host}:{actual_port}"
+    runtime_ctx["actual_port"] = actual_port
+    runtime_ctx["api_base_url"] = actual_api_base_url
+    if start_empty or not dashboard_html_path.exists():
+        render_empty_dashboard(
+            output_html_path=dashboard_html_path,
+            store_dir=store_dir,
+            api_base_url=actual_api_base_url,
+        )
+    return server
 
 
 def main(argv: list[str] | None = None) -> int:

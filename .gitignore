@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.kb_store/dashboard_server.log
+.kb_store/uploads/

@@ -68,7 +68,7 @@ All paths in the project are organized relative to the project root directory:
         |-- knowledge_graph.json
         |-- vectors.db
         |-- vectors.npy
-        `-- extracted_media/
+        `-- media/
 ```
 
 ---
@@ -148,7 +148,7 @@ python3 scripts/generate_sample_docs.py
 #### Step 2: Ingest Documents into a Local Knowledge Base
 ```bash
 python3 scripts/ingest_documents.py \
-  --input assets/sample_docs/ \
+  --inputs assets/sample_docs/ \
   --kb-name "Field Transceiver VX-900" \
   --kb-id "field_transceiver_vx_900"
 ```

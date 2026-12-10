@@ -16,10 +16,47 @@ import logging
 import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any
 
 LOGGER = logging.getLogger("llm_client")
+
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _validate_http_url(url: str) -> urllib.parse.ParseResult:
+    """Validate that url uses http or https with a non-empty hostname."""
+    parsed = urllib.parse.urlparse(url.strip())
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError(f"Unsupported or invalid URL (only http/https allowed): {url!r}")
+    return parsed
+
+
+def _parse_bool(value: Any, default: bool = True) -> bool:
+    """Parse boolean config values strictly so strings like 'false' or '0' evaluate False."""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        norm = value.strip().lower()
+        if norm in {"true", "1", "yes", "on"}:
+            return True
+        if norm in {"false", "0", "no", "off", ""}:
+            return False
+        raise ValueError(f"Invalid boolean value: {value!r}")
+    return bool(value)
+
+
+def _open_http(req_or_url: urllib.request.Request | str, timeout: float):
+    """Open an http/https URL, bypassing ambient proxies for loopback addresses."""
+    raw_url = req_or_url.full_url if isinstance(req_or_url, urllib.request.Request) else req_or_url
+    parsed = _validate_http_url(raw_url)
+    if parsed.hostname in _LOOPBACK_HOSTS:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        return opener.open(req_or_url, timeout=timeout)
+    return urllib.request.urlopen(req_or_url, timeout=timeout)
 
 GROUNDED_SYSTEM_PROMPT = """You are a Grounded Document Intelligence Assistant.
 Your task is to answer the user's question clearly, concisely, and directly using ONLY the provided document excerpts.
@@ -40,7 +77,8 @@ def _call_remote_chat_api(
     timeout_sec: float = 12.0,
 ) -> str | None:
     """Call a standard JSON chat completions endpoint."""
-    url = api_url.rstrip("/")
+    url = api_url.strip().rstrip("/")
+    _validate_http_url(url)
     payload = {
         "model": model,
         "messages": [
@@ -60,7 +98,7 @@ def _call_remote_chat_api(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+        with _open_http(req, timeout=timeout_sec) as resp:
             body = json.loads(resp.read().decode("utf-8"))
             choices = body.get("choices", [])
             if choices:
@@ -68,7 +106,7 @@ def _call_remote_chat_api(
                 if text and text.strip():
                     return text.strip()
     except Exception as exc:
-        LOGGER.debug("Remote chat endpoint call failed: %s", exc)
+        LOGGER.warning("Remote chat endpoint call failed: %s", exc)
     return None
 
 
@@ -79,11 +117,12 @@ def _call_local_ollama(
     timeout_sec: float = 8.0,
 ) -> str | None:
     """Call a local Ollama server if running on the machine."""
-    base = host.rstrip("/")
+    base = host.strip().rstrip("/")
+    _validate_http_url(base)
     selected_model = model or os.environ.get("OLLAMA_MODEL", "")
     if not selected_model:
         try:
-            with urllib.request.urlopen(f"{base}/api/tags", timeout=1.5) as resp:
+            with _open_http(f"{base}/api/tags", timeout=1.5) as resp:
                 tags_data = json.loads(resp.read().decode("utf-8"))
                 models = [m.get("name", "") for m in tags_data.get("models", []) if m.get("name")]
                 if not models:
@@ -106,13 +145,13 @@ def _call_local_ollama(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+        with _open_http(req, timeout=timeout_sec) as resp:
             body = json.loads(resp.read().decode("utf-8"))
             response_text = body.get("response", "")
             if response_text and response_text.strip():
                 return response_text.strip()
     except Exception as exc:
-        LOGGER.debug("Ollama call failed: %s", exc)
+        LOGGER.warning("Ollama call failed: %s", exc)
     return None
 
 
@@ -260,9 +299,14 @@ def generate_grounded_llm_answer(
         if ans:
             return ans
 
-    # 2. Try Local Ollama Server if running
-    ollama_host = str(cfg.get("ollama_host") or os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")).strip()
-    if cfg.get("use_ollama", True) and not os.environ.get("PYTEST_CURRENT_TEST"):
+    # 2. Try Local Ollama Server if enabled and configured
+    if "ollama_host" in cfg and cfg["ollama_host"] is not None:
+        ollama_host = str(cfg["ollama_host"]).strip()
+    else:
+        env_ollama = os.environ.get("OLLAMA_HOST")
+        ollama_host = "http://127.0.0.1:11434" if env_ollama is None else env_ollama.strip()
+    use_ollama = _parse_bool(cfg.get("use_ollama"), default=True)
+    if use_ollama and ollama_host:
         ans = _call_local_ollama(full_prompt, host=ollama_host, model=cfg.get("ollama_model"))
         if ans:
             return ans

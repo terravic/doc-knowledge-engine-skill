@@ -263,4 +263,532 @@ def test_universal_knowledge_graph_on_dollhouse_and_water_heater_manuals(tmp_pat
     assert "How do I attach the Dormer Gable" in dash_html
 
 
+def test_render_dashboard_xss_and_placeholder_breakout(tmp_path: Path) -> None:
+    """Verify </script> breakout and chained {{DASHBOARD_JSON_PAYLOAD}} expansion are blocked."""
+    import json
+    import re
+    from scripts.render_dashboard import render_dashboard
+
+    store_dir = tmp_path / ".kb_store"
+    (store_dir / "xss_kb").mkdir(parents=True)
+    payload = {
+        "kb_id": "xss_kb",
+        "kb_name": 'Manual "{{DASHBOARD_JSON_PAYLOAD}}" <script>alert(0)</script>',
+        "query_id": "q_xss_1",
+        "query": "Test {{DASHBOARD_JSON_PAYLOAD}} query",
+        "answer": "<img src=x onerror=alert(1)> </script><script>alert(2)</script>",
+        "abstained": False,
+        "top_score": 0.91,
+        "citations": [],
+        "figures": [],
+        "subgraph": {"nodes": [], "edges": []},
+    }
+    out_html = tmp_path / "xss_dashboard.html"
+    code, summary = render_dashboard(payload, output_html_path=out_html, store_dir=store_dir)
+    assert code == 0
+    assert summary["status"] == "dashboard_rendered"
+
+    html_text = out_html.read_text(encoding="utf-8")
+    assert "</script><script>alert(2)</script>" not in html_text
+    assert "<img src=x onerror=alert(1)>" not in html_text
+
+    # Placeholder inside user_query must stay literal (not expanded into raw JSON inside the HTML div)
+    assert "Test {{DASHBOARD_JSON_PAYLOAD}} query" in html_text
+
+    # Embedded JSON script block must parse cleanly back to the exact original strings
+    match = re.search(
+        r'<script id="dashboard-payload" type="application/json">\s*(.*?)\s*</script>',
+        html_text,
+        re.DOTALL,
+    )
+    assert match is not None
+    parsed = json.loads(match.group(1))
+    assert parsed["query"] == payload["query"]
+    assert parsed["answer"] == payload["answer"]
+
+
+def test_image_to_data_uri_blocks_arbitrary_file_read_and_kb_traversal(tmp_path: Path) -> None:
+    """Verify _image_to_data_uri only serves verified images inside kb_dir/media and kb_id/query_id traversal fails closed."""
+    from PIL import Image
+    from scripts.build_knowledge_graph import build_knowledge_graph
+    from scripts.index_vectors import index_vectors
+    from scripts.query_engine import execute_query
+    from scripts.render_dashboard import _image_to_data_uri, render_dashboard
+
+    store_dir = tmp_path / ".kb_store"
+    media_dir = store_dir / "legit_kb" / "media"
+    media_dir.mkdir(parents=True)
+
+    # Create secret non-image file and valid PNG outside store_dir
+    secret_file = tmp_path / "secret_token.txt"
+    secret_file.write_text("TOP_SECRET_CREDENTIAL", encoding="utf-8")
+    outside_png = tmp_path / "outside.png"
+    Image.new("RGB", (8, 8), color=(10, 20, 30)).save(outside_png, format="PNG")
+
+    # Legitimate PNG inside media_dir
+    legit_png = media_dir / "page_valid_p1.png"
+    Image.new("RGB", (8, 8), color=(40, 50, 60)).save(legit_png, format="PNG")
+
+    # Fake PNG (wrong magic bytes) and escaping symlink inside media_dir
+    fake_png = media_dir / "fake.png"
+    fake_png.write_text("not a png image", encoding="utf-8")
+    escape_link = media_dir / "escape.png"
+    escape_link.symlink_to(outside_png)
+
+    assert _image_to_data_uri(str(secret_file), store_dir=store_dir, kb_id="legit_kb") == ""
+    assert _image_to_data_uri(str(outside_png), store_dir=store_dir, kb_id="legit_kb") == ""
+    assert _image_to_data_uri("../outside.png", store_dir=store_dir, kb_id="legit_kb") == ""
+    assert _image_to_data_uri("media/fake.png", store_dir=store_dir, kb_id="legit_kb") == ""
+    assert _image_to_data_uri("media/escape.png", store_dir=store_dir, kb_id="legit_kb") == ""
+    assert _image_to_data_uri("media/page_valid_p1.png", store_dir=store_dir, kb_id="../escape") == ""
+    assert _image_to_data_uri("media/page_valid_p1.png", store_dir=store_dir, kb_id="legit_kb").startswith(
+        "data:image/png;base64,"
+    )
+
+    # Path traversal via kb_id or query_id must fail closed across all pipeline stages
+    sample_doc = tmp_path / "doc.txt"
+    sample_doc.write_text("Section 1.1: Valve spec is 42 psi.", encoding="utf-8")
+    manifest_path = tmp_path / "manifest.json"
+
+    ing_code, ing_res = ingest_documents(
+        input_paths=[sample_doc],
+        kb_name="Traversal Test",
+        kb_id="../escaped_out",
+        store_dir=store_dir,
+        manifest_path=manifest_path,
+    )
+    assert ing_code == 2 and ing_res["error_code"] == "INVALID_KB_ID"
+    assert not (tmp_path / "escaped_out").exists()
+
+    kg_code, kg_res = build_knowledge_graph(kb_id="../escaped_out", store_dir=store_dir)
+    assert kg_code == 2 and kg_res["error_code"] == "INVALID_KB_ID"
+
+    vec_code, vec_res = index_vectors(kb_id="../escaped_out", store_dir=store_dir)
+    assert vec_code == 2 and vec_res["error_code"] == "INVALID_KB_ID"
+
+    q_code, q_res = execute_query(
+        query="valve spec", kb_id="../escaped_out", store_dir=store_dir, manifest_path=manifest_path
+    )
+    assert q_code == 2 and q_res["error_code"] == "INVALID_KB_ID"
+
+    r_code, r_res = render_dashboard(
+        {"kb_id": "../escaped_out", "query_id": "q1", "query": "x", "answer": "y"},
+        output_html_path=tmp_path / "out.html",
+        store_dir=store_dir,
+    )
+    assert r_code == 2 and r_res["error_code"] == "INVALID_KB_ID"
+
+    r_code2, r_res2 = render_dashboard(
+        {"kb_id": "legit_kb", "query_id": "../../escaped", "query": "x", "answer": "y"},
+        output_html_path=tmp_path / "out2.html",
+        store_dir=store_dir,
+    )
+    assert r_code2 == 2 and r_res2["error_code"] == "INVALID_QUERY_ID"
+
+
+def test_llm_client_scheme_validation_bool_parsing_and_loopback_proxy_bypass(
+    monkeypatch,
+) -> None:
+    """Verify file:// URL rejection, strict bool parsing, and loopback proxy bypass in llm_client."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import json
+    import threading
+    import pytest
+    from scripts.llm_client import (
+        _call_local_ollama,
+        _call_remote_chat_api,
+        _parse_bool,
+        generate_grounded_llm_answer,
+    )
+
+    with pytest.raises(ValueError):
+        _call_remote_chat_api("hi", api_key="k", api_url="file:///etc/passwd")
+    with pytest.raises(ValueError):
+        _call_local_ollama("hi", host="file:///etc/passwd")
+
+    assert _parse_bool("false") is False
+    assert _parse_bool("0") is False
+    assert _parse_bool("true") is True
+    with pytest.raises(ValueError):
+        _parse_bool("maybe")
+
+    # Start a local fake Ollama server and verify loopback bypasses a broken ambient HTTP_PROXY
+    calls: list[str] = []
+
+    class FakeOllamaHandler(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            pass
+
+        def do_GET(self):
+            calls.append(self.path)
+            raw = json.dumps({"models": [{"name": "test-model"}]}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_POST(self):
+            calls.append(self.path)
+            length = int(self.headers.get("Content-Length", "0"))
+            if length > 0:
+                self.rfile.read(length)
+            raw = json.dumps({"response": "LOCAL_OLLAMA_OK"}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    srv = HTTPServer(("127.0.0.1", 0), FakeOllamaHandler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
+        monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+
+        # String "false" must disable Ollama without calling the mock server
+        sample_cit = [{"doc_name": "a.txt", "section": "S1", "page_number": 1, "text": "Set torque to 45 Nm."}]
+        ans_disabled = generate_grounded_llm_answer(
+            "What is the torque?",
+            sample_cit,
+            llm_config={"use_ollama": "false", "ollama_host": f"http://127.0.0.1:{port}"},
+        )
+        assert ans_disabled != "LOCAL_OLLAMA_OK"
+        assert calls == []
+
+        # Enabled loopback Ollama must succeed even with dead HTTP_PROXY
+        ans_enabled = generate_grounded_llm_answer(
+            "What is the torque?",
+            sample_cit,
+            llm_config={"use_ollama": True, "ollama_host": f"http://127.0.0.1:{port}"},
+        )
+        assert ans_enabled == "LOCAL_OLLAMA_OK"
+        assert "/api/generate" in calls
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_duplicate_basename_and_same_stem_hashing_and_vector_indexing(tmp_path: Path) -> None:
+    """Verify same-basename and same-stem files produce distinct keys/chunk_ids and detect delta edits."""
+    import json
+    from scripts.index_vectors import index_vectors
+
+    docs_root = tmp_path / "docs"
+    (docs_root / "dir1").mkdir(parents=True)
+    (docs_root / "dir2").mkdir(parents=True)
+    f1 = docs_root / "dir1" / "manual.txt"
+    f2 = docs_root / "dir2" / "manual.txt"
+    f3 = docs_root / "guide.md"
+    f4 = docs_root / "guide.txt"
+    f1.write_text("Section 1.1: Alpha Valve\nAlpha valve pressure is 12 psi.\n", encoding="utf-8")
+    f2.write_text("Section 1.1: Beta Valve\nBeta valve pressure is 24 psi.\n", encoding="utf-8")
+    f3.write_text("## Chapter 1: Guide MD\nUse 5 mm hex wrench.\n", encoding="utf-8")
+    f4.write_text("Section 1.1: Guide TXT\nUse 8 mm socket wrench.\n", encoding="utf-8")
+
+    store_dir = tmp_path / ".kb_store"
+    manifest_path = tmp_path / "manifest.json"
+    code, res = ingest_documents(
+        input_paths=[docs_root],
+        kb_name="Collision Test KB",
+        kb_id="collision_kb",
+        store_dir=store_dir,
+        manifest_path=manifest_path,
+    )
+    assert code == 0
+    assert res["status"] == "ingested"
+    assert len(res["file_hashes"]) == 4
+    assert "dir1/manual.txt" in res["file_hashes"]
+    assert "dir2/manual.txt" in res["file_hashes"]
+
+    chunks_data = json.loads((store_dir / "collision_kb" / "chunks.json").read_text(encoding="utf-8"))
+    chunk_ids = [c["chunk_id"] for c in chunks_data["chunks"]]
+    page_imgs = [c["page_image_path"] for c in chunks_data["chunks"]]
+    assert len(chunk_ids) == len(set(chunk_ids)) == 4
+    assert len(set(page_imgs)) == 4
+
+    # index_vectors must succeed with no sqlite3.IntegrityError
+    v_code, v_res = index_vectors(kb_id="collision_kb", store_dir=store_dir)
+    assert v_code == 0
+    assert v_res["vector_count"] == 4
+
+    # Modifying dir1/manual.txt must invalidate delta cache (not return cached_no_changes)
+    f1.write_text("Section 1.1: Alpha Valve\nAlpha valve pressure updated to 18 psi.\n", encoding="utf-8")
+    code2, res2 = ingest_documents(
+        input_paths=[docs_root],
+        kb_name="Collision Test KB",
+        kb_id="collision_kb",
+        store_dir=store_dir,
+        manifest_path=manifest_path,
+    )
+    assert code2 == 0
+    assert res2["status"] == "ingested"
+
+
+def test_top_k_override_and_invalid_top_k_fail_closed(tmp_path: Path) -> None:
+    """Verify explicit top_k overrides vector_index_config.json and top_k <= 0 fails closed."""
+    from scripts.build_knowledge_graph import build_knowledge_graph
+    from scripts.index_vectors import index_vectors
+    from scripts.query_engine import execute_query
+
+    doc = tmp_path / "multi_section.md"
+    doc.write_text(
+        "# Telemetry Pump Manual\n\n"
+        "## Chapter 1: Calibration\n"
+        "### Section 1.1: Valve Calibration\n"
+        "Set the calibration valve pressure to 15 psi for normal flow.\n"
+        "### Section 1.2: Secondary Valve Calibration\n"
+        "Verify secondary calibration valve pressure holds at 15 psi.\n"
+        "### Section 1.3: Tertiary Valve Calibration\n"
+        "Record tertiary calibration valve pressure at 15 psi.\n",
+        encoding="utf-8",
+    )
+    store_dir = tmp_path / ".kb_store"
+    manifest_path = tmp_path / "manifest.json"
+    assert ingest_documents([doc], "TopK KB", kb_id="topk_kb", store_dir=store_dir, manifest_path=manifest_path)[0] == 0
+    assert build_knowledge_graph("topk_kb", store_dir=store_dir)[0] == 0
+    assert index_vectors("topk_kb", store_dir=store_dir)[0] == 0
+
+    code1, res1 = execute_query(
+        query="What is the calibration valve pressure?",
+        kb_id="topk_kb",
+        top_k=1,
+        store_dir=store_dir,
+        manifest_path=manifest_path,
+    )
+    assert code1 == 0
+    assert res1["abstained"] is False
+    assert len(res1["citations"]) == 1
+
+    for bad_k in (0, -1):
+        bad_code, bad_res = execute_query(
+            query="What is the calibration valve pressure?",
+            kb_id="topk_kb",
+            top_k=bad_k,
+            store_dir=store_dir,
+            manifest_path=manifest_path,
+        )
+        assert bad_code == 2
+        assert bad_res["error_code"] == "INVALID_TOP_K"
+
+
+def test_fail_closed_cli_flags_partial_corruption_and_missing_vectors(tmp_path: Path) -> None:
+    """Verify --prepare-digest, --agent-ontology, partial corruption caching, and missing/bad vectors fail closed."""
+    from scripts import build_knowledge_graph as bkg
+    from scripts.index_vectors import index_vectors
+    from scripts.query_engine import execute_query
+
+    store_dir = tmp_path / ".kb_store"
+    manifest_path = tmp_path / "manifest.json"
+
+    # 1. --prepare-digest on missing KB must exit non-zero (2)
+    assert bkg.main(["--kb-id", "does_not_exist", "--store-dir", str(store_dir), "--prepare-digest"]) == 2
+
+    # 2. Partial corruption: bad.pdf must not be persisted into file_hashes or falsely cached
+    good_txt = tmp_path / "good.txt"
+    good_txt.write_text("Section 1.1: Rotor Spec\nRotor speed is 3600 RPM.\n", encoding="utf-8")
+    bad_pdf = tmp_path / "bad.pdf"
+    bad_pdf.write_bytes(b"%PDF-corrupted-not-valid")
+
+    code, res = ingest_documents(
+        input_paths=[good_txt, bad_pdf],
+        kb_name="Partial Corrupt KB",
+        kb_id="partial_kb",
+        store_dir=store_dir,
+        manifest_path=manifest_path,
+    )
+    assert code == 0
+    assert len(res["corrupted_files"]) == 1
+    assert "bad.pdf" not in res["file_hashes"]
+    assert "good.txt" in res["file_hashes"]
+
+    # Second run with the same broken file must NOT report cached_no_changes
+    code_again, res_again = ingest_documents(
+        input_paths=[good_txt, bad_pdf],
+        kb_name="Partial Corrupt KB",
+        kb_id="partial_kb",
+        store_dir=store_dir,
+        manifest_path=manifest_path,
+    )
+    assert code_again == 0
+    assert res_again["status"] == "ingested"
+    assert len(res_again["corrupted_files"]) == 1
+
+    # 3. Missing or invalid --agent-ontology / --domain-profile must fail closed with exit 2
+    bad_json = tmp_path / "malformed.json"
+    bad_json.write_text("{not valid json", encoding="utf-8")
+    for kwargs, expected_err in [
+        ({"agent_ontology_path": tmp_path / "missing_ont.json"}, "AGENT_ONTOLOGY_NOT_FOUND"),
+        ({"agent_ontology_path": bad_json}, "INVALID_AGENT_ONTOLOGY"),
+        ({"domain_profile_path": tmp_path / "missing_prof.json"}, "DOMAIN_PROFILE_NOT_FOUND"),
+        ({"domain_profile_path": bad_json}, "INVALID_DOMAIN_PROFILE"),
+    ]:
+        c_kg, r_kg = bkg.build_knowledge_graph(kb_id="partial_kb", store_dir=store_dir, **kwargs)
+        assert c_kg == 2
+        assert r_kg["error_code"] == expected_err
+
+    # 4. Querying without indexed vectors (or with mismatched/corrupt vectors) must fail closed
+    q_missing_code, q_missing_res = execute_query(
+        query="What is the rotor speed?",
+        kb_id="partial_kb",
+        store_dir=store_dir,
+        manifest_path=manifest_path,
+    )
+    assert q_missing_code == 2
+    assert q_missing_res["error_code"] == "VECTORS_INVALID"
+
+    assert index_vectors(kb_id="partial_kb", store_dir=store_dir)[0] == 0
+    # Overwrite vectors.npy with wrong dimension and corrupt vectors.db -> must fail closed
+    np.save(str(store_dir / "partial_kb" / "vectors.npy"), np.zeros((1, 16), dtype=np.float32))
+    (store_dir / "partial_kb" / "vectors.db").write_bytes(b"corrupt_sqlite_bytes")
+    q_bad_code, q_bad_res = execute_query(
+        query="What is the rotor speed?",
+        kb_id="partial_kb",
+        store_dir=store_dir,
+        manifest_path=manifest_path,
+    )
+    assert q_bad_code == 2
+    assert q_bad_res["error_code"] == "VECTORS_INVALID"
+
+
+def test_two_column_pdf_bom_chunking_unicode_and_kg_schema_parity(tmp_path: Path) -> None:
+    """Verify two-column PDF de-interleaving, UTF-8 BOM handling, Unicode tokens/slugs, and KG schema parity."""
+    import json
+    import pypdf
+    import pytest
+    from reportlab.lib.pagesizes import letter
+    from scripts import PROJECT_ROOT
+    from scripts.build_knowledge_graph import _slug, build_knowledge_graph
+    from scripts.index_vectors import tokenize_terms
+    from scripts.ingest_documents import _extract_pdf_page_text
+
+    # 1. Two-column PDF de-interleaving
+    two_col_pdf = tmp_path / "two_col.pdf"
+    c = canvas.Canvas(str(two_col_pdf), pagesize=letter)
+    _, h = letter
+    for i in range(1, 5):
+        c.drawString(50, h - 80 - i * 20, f"LEFT_COL_LINE_{i}")
+        c.drawString(330, h - 80 - i * 20, f"RIGHT_COL_LINE_{i}")
+    c.showPage()
+    c.save()
+    extracted = _extract_pdf_page_text(pypdf.PdfReader(str(two_col_pdf)).pages[0])
+    assert extracted.index("LEFT_COL_LINE_4") < extracted.index("RIGHT_COL_LINE_1")
+
+    # 2. UTF-8 BOM Markdown heading preservation
+    bom_md = tmp_path / "bom_doc.md"
+    bom_md.write_bytes(
+        b"\xef\xbb\xbf## Chapter 9: BOM Chapter\n"
+        b"### Section 9.1: Thermal Valve\n"
+        b"Connect the Thermal Valve to the Manifold Pipe using Silicone Sealant.\n"
+        b"Step 1: Verify the Thermal Valve opens at 85 C.\n"
+        b"WARNING: Do not exceed 120 psi.\n"
+    )
+    store_dir = tmp_path / ".kb_store"
+    manifest_path = tmp_path / "manifest.json"
+    assert ingest_documents([bom_md], "BOM KB", kb_id="bom_kb", store_dir=store_dir, manifest_path=manifest_path)[0] == 0
+    chunks = json.loads((store_dir / "bom_kb" / "chunks.json").read_text(encoding="utf-8"))["chunks"]
+    assert chunks[0]["chapter"] == "Chapter 9: BOM Chapter"
+    assert "\ufeff" not in chunks[0]["text"]
+
+    # 3. Invalid chunking & embedding boundary parameters raise ValueError
+    with pytest.raises(ValueError):
+        split_into_hierarchical_blocks("some text", page_number=1, max_chars=0)
+    with pytest.raises(ValueError):
+        compute_embedding("some text", dim=0)
+
+    # 4. Unicode tokens & non-ASCII slugs do not drop or collide
+    toks = tokenize_terms("caf\u00e9 na\u00efve \u65e5\u672c\u8a9e")
+    assert "caf\u00e9" in toks
+    assert "na\u00efve" in toks
+    assert "\u65e5\u672c\u8a9e" in toks
+    assert _slug("!!!") != ""
+    assert _slug("!!!") != _slug("???")
+
+    # 5. All emitted KG edge types and node types conform to references/kg_schema.json
+    assert build_knowledge_graph("bom_kb", store_dir=store_dir)[0] == 0
+    schema = json.loads((PROJECT_ROOT / "references" / "kg_schema.json").read_text(encoding="utf-8"))
+    kg = json.loads((store_dir / "bom_kb" / "knowledge_graph.json").read_text(encoding="utf-8"))
+    node_types = {n["id"]: n["type"] for n in kg["nodes"]}
+    for node in kg["nodes"]:
+        assert node["type"] in schema["node_types"]
+    for edge in kg["links"]:
+        rel = edge["relation"]
+        assert rel in schema["edge_types"]
+        src_t = node_types[edge["source"]]
+        dst_t = node_types[edge["target"]]
+        assert src_t in schema["edge_types"][rel]["allowed_sources"]
+        assert dst_t in schema["edge_types"][rel]["allowed_targets"]
+
+
+def test_determinism_and_outside_cwd_config_resolution(tmp_path: Path) -> None:
+    """Verify 2-hop KG BFS determinism across PYTHONHASHSEED and CWD-independent config resolution."""
+    import json
+    import os
+    import subprocess
+    import sys
+    from scripts import PROJECT_ROOT
+
+    # 1. Subprocess check with two different PYTHONHASHSEED values
+    kg_fixture = {
+        "nodes": [
+            {"id": f"n{i}", "label": f"valve node {i}", "type": "COMPONENT", "chunk_ids": [f"c{i}"]}
+            for i in range(12)
+        ],
+        "links": [
+            {"source": "n0", "target": f"n{i}", "relation": "CONNECTS_TO", "weight": 0.9}
+            for i in range(1, 12)
+        ],
+    }
+    probe_code = (
+        "import json, sys; "
+        f"sys.path.insert(0, {str(PROJECT_ROOT)!r}); "
+        "from scripts.query_engine import expand_2hop_subgraph; "
+        f"kg = {json.dumps(kg_fixture)}; "
+        "scores, sub = expand_2hop_subgraph(kg, {'valve'}, {'c0'}, max_nodes=6); "
+        "print(json.dumps({'scores': sorted(scores.items()), 'nodes': [n['id'] for n in sub['nodes']]}))"
+    )
+    outputs = []
+    for seed in ("1", "42"):
+        env = dict(os.environ)
+        env["PYTHONHASHSEED"] = seed
+        proc = subprocess.run(
+            [sys.executable, "-c", probe_code],
+            cwd=str(tmp_path),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        outputs.append(proc.stdout.strip())
+    assert outputs[0] == outputs[1]
+
+    # 2. Empty LOCAL_DOC_KB_STORE env var and outside-CWD DEFAULT_VECTOR_CONFIG_PATH resolution
+    env_empty = dict(os.environ)
+    env_empty["LOCAL_DOC_KB_STORE"] = ""
+    env_empty["LOCAL_DOC_KB_MANIFEST"] = ""
+    check_code = (
+        "import json, sys; "
+        f"sys.path.insert(0, {str(PROJECT_ROOT)!r}); "
+        "import scripts; "
+        "print(json.dumps({'store': str(scripts.DEFAULT_STORE_DIR), "
+        "'manifest': str(scripts.DEFAULT_MANIFEST_PATH), "
+        "'cfg_exists': scripts.DEFAULT_VECTOR_CONFIG_PATH.exists()}))"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", check_code],
+        cwd=str(tmp_path),
+        env=env_empty,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    info = json.loads(proc.stdout)
+    assert info["store"] == ".kb_store"
+    assert info["manifest"] == "assets/storage_manifest.json"
+    assert info["cfg_exists"] is True
+
+
+
 

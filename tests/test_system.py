@@ -220,6 +220,9 @@ def test_interactive_empty_dashboard_upload_and_prompt_flow(tmp_path: Path) -> N
     )
     port = server.server_address[1]
     base_url = f"http://127.0.0.1:{port}"
+    assert f"http://127.0.0.1:{port}" in empty_dash_path.read_text(encoding="utf-8")
+    assert "http://127.0.0.1:0" not in empty_dash_path.read_text(encoding="utf-8")
+    no_proxy_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
     srv_thread.start()
 
@@ -239,7 +242,7 @@ def test_interactive_empty_dashboard_upload_and_prompt_flow(tmp_path: Path) -> N
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with no_proxy_opener.open(req, timeout=10) as resp:
             assert resp.status == 202
             job_data = json.loads(resp.read().decode("utf-8"))
 
@@ -251,7 +254,7 @@ def test_interactive_empty_dashboard_upload_and_prompt_flow(tmp_path: Path) -> N
 
         final_job = job_data
         for _ in range(60):
-            with urllib.request.urlopen(f"{base_url}/api/job/{job_id}", timeout=10) as poll_resp:
+            with no_proxy_opener.open(f"{base_url}/api/job/{job_id}", timeout=10) as poll_resp:
                 final_job = json.loads(poll_resp.read().decode("utf-8"))
             if final_job["status"] in ("completed", "error"):
                 break
@@ -268,6 +271,7 @@ def test_interactive_empty_dashboard_upload_and_prompt_flow(tmp_path: Path) -> N
         assert len(ready_payload["figures"]) >= 1
         assert len(ready_payload["subgraph"]["nodes"]) >= 5
         assert len(ready_payload["subgraph"]["edges"]) >= 1
+        assert len(ready_payload["corpus_topics"]) >= 1
 
         # Submit natural conversational prompt ('save' vs manual's 'store') via /api/query
         query_body = json.dumps(
@@ -282,7 +286,7 @@ def test_interactive_empty_dashboard_upload_and_prompt_flow(tmp_path: Path) -> N
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(q_req, timeout=10) as q_resp:
+        with no_proxy_opener.open(q_req, timeout=10) as q_resp:
             assert q_resp.status == 200
             q_payload = json.loads(q_resp.read().decode("utf-8"))
 
@@ -475,6 +479,165 @@ def test_universal_zero_synonym_retrieval_across_arbitrary_domains(tmp_path: Pat
     assert payload["citations"][0]["page_number"] == 4
     assert "90C and 96C" in payload["display_answer"]
     assert "[Source:" not in payload["display_answer"]
+
+
+def test_server_cors_post_validation_state_isolation_and_abstention_cleanliness(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Verify CORS, POST input validation, per-server state isolation, kb_name routing, and abstention cleanliness."""
+    import http.client
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+    from scripts import serve_dashboard
+
+    # Simulate a broken ambient proxy to verify tests and server flows remain proxy-isolated
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+
+    sample_dir = tmp_path / "sample_docs"
+    generate_all(sample_dir)
+    store_dir = tmp_path / ".kb_store"
+    manifest_path = tmp_path / "manifest.json"
+
+    ingest_documents(
+        input_paths=[sample_dir / "field_transceiver_vx900_manual.pdf"],
+        kb_name="Field Transceiver Radio KB",
+        kb_id="radio_kb",
+        store_dir=store_dir,
+        manifest_path=manifest_path,
+    )
+    build_knowledge_graph("radio_kb", store_dir=store_dir)
+    index_vectors("radio_kb", store_dir=store_dir)
+
+    ingest_documents(
+        input_paths=[sample_dir / "infusion_pump_sop_v4.md"],
+        kb_name="Infusion Pump KB",
+        kb_id="pump_kb",
+        store_dir=store_dir,
+        manifest_path=manifest_path,
+    )
+    build_knowledge_graph("pump_kb", store_dir=store_dir)
+    index_vectors("pump_kb", store_dir=store_dir)
+
+    # Verify explicit kb_name is NOT shadowed by global _ACTIVE_STATE pointing at pump_kb
+    with serve_dashboard._STATE_LOCK:
+        serve_dashboard._ACTIVE_STATE["active_kb_id"] = "pump_kb"
+        serve_dashboard._ACTIVE_STATE["active_kb_name"] = "Infusion Pump KB"
+    i_code, i_res = serve_dashboard.execute_interactive_query(
+        query="How do I store a repeater frequency into Memory Channel 5?",
+        kb_id=None,
+        kb_name="Field Transceiver Radio KB",
+        store_dir=store_dir,
+        manifest_path=manifest_path,
+        dashboard_html_path=tmp_path / "interactive_radio.html",
+    )
+    assert i_code == 0
+    assert i_res["kb_id"] == "radio_kb"
+    assert i_res["abstained"] is False
+
+    # Launch server on ephemeral port=0
+    dash_path = tmp_path / "srv_dashboard.html"
+    server = serve_dashboard.create_dashboard_server(
+        host="127.0.0.1",
+        port=0,
+        store_dir=store_dir,
+        manifest_path=manifest_path,
+        dashboard_html_path=dash_path,
+        start_empty=True,
+    )
+    port = server.server_address[1]
+    base_url = f"http://127.0.0.1:{port}"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    srv_thread.start()
+
+    try:
+        # 1. Server instance state is isolated from module-global _ACTIVE_STATE ("pump_kb")
+        with opener.open(f"{base_url}/api/health", timeout=5) as h_resp:
+            health = json.loads(h_resp.read().decode("utf-8"))
+            assert health["active_kb_id"] is None
+            assert h_resp.headers.get("Access-Control-Allow-Origin") is None
+
+        # 2. Same-port loopback Origin reflects exact origin (never '*')
+        ok_req = urllib.request.Request(
+            f"{base_url}/api/health",
+            headers={"Origin": base_url},
+            method="GET",
+        )
+        with opener.open(ok_req, timeout=5) as ok_resp:
+            assert ok_resp.headers.get("Access-Control-Allow-Origin") == base_url
+
+        # 3. Cross-origin and malformed-port Origins are rejected with 403 on POST and OPTIONS
+        for bad_origin in ("https://evil.example", "http://127.0.0.1:badport", "http://127.0.0.1:99999"):
+            bad_post = urllib.request.Request(
+                f"{base_url}/api/query",
+                data=b'{"query": "test"}',
+                headers={"Content-Type": "application/json", "Origin": bad_origin},
+                method="POST",
+            )
+            try:
+                opener.open(bad_post, timeout=5)
+                raise AssertionError(f"Expected 403 for Origin={bad_origin}")
+            except urllib.error.HTTPError as err:
+                assert err.code == 403
+
+        # 4. Malformed Content-Length header returns 400 cleanly (no handler thread crash)
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.putrequest("POST", "/api/query")
+        conn.putheader("Content-Type", "application/json")
+        conn.putheader("Content-Length", "abc")
+        conn.endheaders()
+        raw_resp = conn.getresponse()
+        assert raw_resp.status == 400
+        conn.close()
+
+        # 5. Non-object JSON, SSRF llm_config overrides, bad use_ollama, and traversal kb_id return 400
+        invalid_payloads = [
+            b"[]",
+            json.dumps({"query": "test", "kb_id": "../escape"}).encode("utf-8"),
+            json.dumps({"query": "test", "llm_config": {"api_url": "http://127.0.0.1:9"}}).encode("utf-8"),
+            json.dumps({"query": "test", "llm_config": {"ollama_host": "file:///etc/passwd"}}).encode("utf-8"),
+            json.dumps({"query": "test", "llm_config": {"use_ollama": "invalid_bool"}}).encode("utf-8"),
+        ]
+        for body_bytes in invalid_payloads:
+            bad_req = urllib.request.Request(
+                f"{base_url}/api/query",
+                data=body_bytes,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                opener.open(bad_req, timeout=5)
+                raise AssertionError(f"Expected 400 for payload {body_bytes!r}")
+            except urllib.error.HTTPError as err:
+                assert err.code == 400
+
+        # 6. Abstained query over HTTP must NOT leak citations, figures, or KG subgraph nodes
+        abstain_req = urllib.request.Request(
+            f"{base_url}/api/query",
+            data=json.dumps(
+                {
+                    "kb_id": "radio_kb",
+                    "query": "What is the orbital period of Jupiter and pediatric dosage of amoxicillin?",
+                }
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with opener.open(abstain_req, timeout=10) as a_resp:
+            assert a_resp.status == 200
+            abstain_payload = json.loads(a_resp.read().decode("utf-8"))
+        assert abstain_payload["abstained"] is True
+        assert abstain_payload["grounding_status"] == "ABSTAINED"
+        assert abstain_payload["citations"] == []
+        assert abstain_payload["figures"] == []
+        assert abstain_payload["subgraph"] == {"nodes": [], "edges": []}
+    finally:
+        server.shutdown()
+        server.server_close()
+
 
 
 

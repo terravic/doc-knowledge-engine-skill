@@ -50,7 +50,7 @@
     },
     "TRIGGERS": {
       "description": "Indicates a causal transition, alarm activation, or state change.",
-      "allowed_sources": ["PROCEDURE_STEP", "PARAMETER", "COMPONENT", "WARNING"],
+      "allowed_sources": ["SECTION", "PROCEDURE_STEP", "PARAMETER", "COMPONENT", "WARNING"],
       "allowed_targets": ["WARNING", "PROCEDURE_STEP", "COMPONENT", "PARAMETER"]
     },
     "REFERENCES": {
@@ -67,6 +67,21 @@
       "description": "Links an entity, component, or step to an extracted visual figure or page schematic.",
       "allowed_sources": ["COMPONENT", "PROCEDURE_STEP", "SECTION", "PARAMETER"],
       "allowed_targets": ["FIGURE"]
+    },
+    "CONNECTS_TO": {
+      "description": "Indicates physical, electrical, fluidic, or logical connection between components or subsystems.",
+      "allowed_sources": ["COMPONENT", "PARAMETER", "SECTION"],
+      "allowed_targets": ["COMPONENT", "PARAMETER", "SECTION"]
+    },
+    "USES": {
+      "description": "Indicates that a component, method, or procedure utilizes a tool, material, fluid, or sub-assembly.",
+      "allowed_sources": ["COMPONENT", "PROCEDURE_STEP", "SECTION"],
+      "allowed_targets": ["COMPONENT", "PARAMETER", "SPECIFICATION"]
+    },
+    "APPLIES_TO": {
+      "description": "Associates a procedural step or rule with the target component or subsystem it operates on.",
+      "allowed_sources": ["PROCEDURE_STEP", "WARNING", "SPECIFICATION"],
+      "allowed_targets": ["COMPONENT", "PARAMETER", "SECTION"]
     }
   },
   "traversal_constraints": {
@@ -76,8 +91,11 @@
       "SPECIFIES": 1.0,
       "REQUIRES": 0.95,
       "TRIGGERS": 0.9,
+      "CONNECTS_TO": 0.88,
+      "USES": 0.88,
       "REFERENCES": 0.85,
       "DEPICTED_IN": 0.85,
+      "APPLIES_TO": 0.85,
       "PART_OF": 0.75
     }
   }
