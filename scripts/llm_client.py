@@ -15,14 +15,30 @@ import json
 import logging
 import os
 import re
-import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
 
 LOGGER = logging.getLogger("llm_client")
 
-_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+_LOOPBACK_HOSTS = LOOPBACK_HOSTS
+_LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+MANDATORY_ABSTENTION_MESSAGE = (
+    "I cannot answer this question based on the provided document(s)."
+)
+
+_WHITESPACE_RE = re.compile(r"\s+")
+_TOC_LINE_RE = re.compile(r"(?:\.{3,}|\s\.\s\.\s\.)\s*\d+$")
+_REFLOW_STEP_RE = re.compile(r"^(?:[1-9]\d?[\.\)]|Step\s+\d+|\([1-9a-z]\)|[-*])\s+", re.IGNORECASE)
+_NUMBERED_STEP_RE = re.compile(r"^(?:[1-9]\d?[\.\)]|Step\s+\d+|\([1-9a-z]\))\s+", re.IGNORECASE)
+_QUERY_WORD_RE = re.compile(r"[a-zA-Z0-9]{3,}")
+_NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
+_QUERY_STOPWORDS = frozenset({
+    "how", "what", "where", "when", "why", "who", "which", "the", "and",
+    "for", "with", "from", "into", "can", "does",
+})
 
 
 def _validate_http_url(url: str) -> urllib.parse.ParseResult:
@@ -33,7 +49,7 @@ def _validate_http_url(url: str) -> urllib.parse.ParseResult:
     return parsed
 
 
-def _parse_bool(value: Any, default: bool = True) -> bool:
+def parse_bool(value: Any, default: bool = True) -> bool:
     """Parse boolean config values strictly so strings like 'false' or '0' evaluate False."""
     if value is None:
         return default
@@ -49,13 +65,15 @@ def _parse_bool(value: Any, default: bool = True) -> bool:
     return bool(value)
 
 
+_parse_bool = parse_bool
+
+
 def _open_http(req_or_url: urllib.request.Request | str, timeout: float):
     """Open an http/https URL, bypassing ambient proxies for loopback addresses."""
     raw_url = req_or_url.full_url if isinstance(req_or_url, urllib.request.Request) else req_or_url
     parsed = _validate_http_url(raw_url)
-    if parsed.hostname in _LOOPBACK_HOSTS:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        return opener.open(req_or_url, timeout=timeout)
+    if parsed.hostname in LOOPBACK_HOSTS:
+        return _LOOPBACK_OPENER.open(req_or_url, timeout=timeout)
     return urllib.request.urlopen(req_or_url, timeout=timeout)
 
 GROUNDED_SYSTEM_PROMPT = """You are a Grounded Document Intelligence Assistant.
@@ -110,6 +128,30 @@ def _call_remote_chat_api(
     return None
 
 
+def _discover_ollama_model(base: str) -> str | None:
+    """Query a local Ollama server's /api/tags endpoint for its first installed model."""
+    try:
+        with _open_http(f"{base}/api/tags", timeout=1.5) as resp:
+            tags_data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+    for entry in tags_data.get("models", []):
+        name = entry.get("name", "")
+        if name:
+            return name
+    return None
+
+
+def _resolve_ollama_host(cfg: dict[str, Any]) -> str:
+    """Resolve Ollama host while allowing explicit empty string to disable Ollama."""
+    if "ollama_host" in cfg and cfg["ollama_host"] is not None:
+        return str(cfg["ollama_host"]).strip()
+    env_ollama = os.environ.get("OLLAMA_HOST")
+    if env_ollama is None:
+        return "http://127.0.0.1:11434"
+    return env_ollama.strip()
+
+
 def _call_local_ollama(
     prompt: str,
     host: str = "http://127.0.0.1:11434",
@@ -119,17 +161,9 @@ def _call_local_ollama(
     """Call a local Ollama server if running on the machine."""
     base = host.strip().rstrip("/")
     _validate_http_url(base)
-    selected_model = model or os.environ.get("OLLAMA_MODEL", "")
+    selected_model = model or os.environ.get("OLLAMA_MODEL", "") or _discover_ollama_model(base)
     if not selected_model:
-        try:
-            with _open_http(f"{base}/api/tags", timeout=1.5) as resp:
-                tags_data = json.loads(resp.read().decode("utf-8"))
-                models = [m.get("name", "") for m in tags_data.get("models", []) if m.get("name")]
-                if not models:
-                    return None
-                selected_model = models[0]
-        except Exception:
-            return None
+        return None
 
     payload = {
         "model": selected_model,
@@ -147,28 +181,26 @@ def _call_local_ollama(
     try:
         with _open_http(req, timeout=timeout_sec) as resp:
             body = json.loads(resp.read().decode("utf-8"))
-            response_text = body.get("response", "")
-            if response_text and response_text.strip():
-                return response_text.strip()
     except Exception as exc:
         LOGGER.warning("Ollama call failed: %s", exc)
-    return None
+        return None
+    response_text = body.get("response", "")
+    return response_text.strip() if response_text and response_text.strip() else None
 
 
 def _reflow_pdf_lines_into_sentences(raw_text: str) -> list[str]:
     """Reflow hard-wrapped PDF lines into coherent sentences and numbered steps."""
     raw_lines = [
-        re.sub(r"\s+", " ", ln).strip()
+        _WHITESPACE_RE.sub(" ", ln).strip()
         for ln in raw_text.splitlines()
-        if ln.strip() and not re.search(r"(?:\.{3,}|\s\.\s\.\s\.)\s*\d+$", ln.strip())
+        if ln.strip() and not _TOC_LINE_RE.search(ln.strip())
     ]
     if not raw_lines:
         return []
 
     merged: list[str] = []
-    step_start_re = re.compile(r"^(?:[1-9]\d?[\.\)]|Step\s+\d+|\([1-9a-z]\)|[-*])\s+", re.IGNORECASE)
     for ln in raw_lines:
-        is_step = bool(step_start_re.match(ln))
+        is_step = bool(_REFLOW_STEP_RE.match(ln))
         is_short_heading = (
             len(ln) < 55
             and ln[0].isupper()
@@ -177,13 +209,12 @@ def _reflow_pdf_lines_into_sentences(raw_text: str) -> list[str]:
         )
         if not merged or is_step or is_short_heading:
             merged.append(ln)
+            continue
+        prev = merged[-1]
+        if not prev.endswith((".", "!", "?", ":")) and len(prev) < 220:
+            merged[-1] = f"{prev} {ln}"
         else:
-            prev = merged[-1]
-            prev_ends_sentence = prev.endswith((".", "!", "?", ":"))
-            if not prev_ends_sentence and len(prev) < 220:
-                merged[-1] = f"{prev} {ln}"
-            else:
-                merged.append(ln)
+            merged.append(ln)
     return merged
 
 
@@ -198,7 +229,7 @@ def synthesize_grounded_discourse_answer(
     readable response without repetitive source tags.
     """
     if not citations:
-        return "I cannot answer this question based on the provided document(s)."
+        return MANDATORY_ABSTENTION_MESSAGE
 
     primary = citations[0]
     p_doc = primary.get("doc_name", "document")
@@ -207,42 +238,33 @@ def synthesize_grounded_discourse_answer(
 
     q_words = {
         w.lower()
-        for w in re.findall(r"[a-zA-Z0-9]{3,}", query)
-        if w.lower() not in {"how", "what", "where", "when", "why", "who", "which", "the", "and", "for", "with", "from", "into", "can", "does"}
+        for w in _QUERY_WORD_RE.findall(query)
+        if w.lower() not in _QUERY_STOPWORDS
     }
 
     collected_units: list[str] = []
     seen_norm: set[str] = set()
 
     for cit in citations[:3]:
-        units = _reflow_pdf_lines_into_sentences(cit.get("text", ""))
-        for u in units:
-            norm = re.sub(r"[^a-z0-9]+", " ", u.lower()).strip()
-            if len(norm) < 6 or norm in seen_norm:
-                continue
-            if norm == re.sub(r"[^a-z0-9]+", " ", str(cit.get("section", "")).lower()).strip():
+        sec_norm = _NON_ALNUM_RE.sub(" ", str(cit.get("section", "")).lower()).strip()
+        for u in _reflow_pdf_lines_into_sentences(cit.get("text", "")):
+            norm = _NON_ALNUM_RE.sub(" ", u.lower()).strip()
+            if len(norm) < 6 or norm in seen_norm or norm == sec_norm:
                 continue
             seen_norm.add(norm)
             collected_units.append(u)
 
     if not collected_units:
-        raw_fallback = re.sub(r"\s+", " ", primary.get("text", "")).strip()
+        raw_fallback = _WHITESPACE_RE.sub(" ", primary.get("text", "")).strip()
         return f"According to {p_doc} (Page {p_page}, {p_sec}):\n\n{raw_fallback}"
 
-    step_start_re = re.compile(r"^(?:[1-9]\d?[\.\)]|Step\s+\d+|\([1-9a-z]\))\s+", re.IGNORECASE)
-    numbered_steps = [u for u in collected_units if step_start_re.match(u)]
-
+    numbered_steps = [u for u in collected_units if _NUMBERED_STEP_RE.match(u)]
     if len(numbered_steps) >= 2:
-        lead_in = ""
-        for u in collected_units:
-            if not step_start_re.match(u) and len(u) >= 20:
-                lead_in = u
-                break
-        body_lines = []
-        if lead_in:
-            body_lines.append(lead_in)
-        for st in numbered_steps[:8]:
-            body_lines.append(st)
+        lead_in = next(
+            (u for u in collected_units if not _NUMBERED_STEP_RE.match(u) and len(u) >= 20),
+            "",
+        )
+        body_lines = ([lead_in] if lead_in else []) + numbered_steps[:8]
         return f"According to {p_doc} (Page {p_page}, Section: {p_sec}):\n\n" + "\n".join(body_lines)
 
     scored_units: list[tuple[float, int, str]] = []
@@ -267,7 +289,7 @@ def generate_grounded_llm_answer(
 ) -> str:
     """Generate a natural, grounded answer to the user's query using an LLM or discourse synthesizer."""
     if not citations:
-        return "I cannot answer this question based on the provided document(s)."
+        return MANDATORY_ABSTENTION_MESSAGE
 
     cfg = llm_config or {}
     context_blocks: list[str] = []
@@ -300,12 +322,8 @@ def generate_grounded_llm_answer(
             return ans
 
     # 2. Try Local Ollama Server if enabled and configured
-    if "ollama_host" in cfg and cfg["ollama_host"] is not None:
-        ollama_host = str(cfg["ollama_host"]).strip()
-    else:
-        env_ollama = os.environ.get("OLLAMA_HOST")
-        ollama_host = "http://127.0.0.1:11434" if env_ollama is None else env_ollama.strip()
-    use_ollama = _parse_bool(cfg.get("use_ollama"), default=True)
+    ollama_host = _resolve_ollama_host(cfg)
+    use_ollama = parse_bool(cfg.get("use_ollama"), default=True)
     if use_ollama and ollama_host:
         ans = _call_local_ollama(full_prompt, host=ollama_host, model=cfg.get("ollama_model"))
         if ans:

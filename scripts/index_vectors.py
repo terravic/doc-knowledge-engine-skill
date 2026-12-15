@@ -9,6 +9,7 @@ chunks in .kb_store/<kb_id>/chunks.json and stores them locally in both SQLite
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
 import hashlib
 import json
 import logging
@@ -17,8 +18,8 @@ from pathlib import Path
 import re
 import sqlite3
 import sys
+import tempfile
 from typing import Any
-import uuid
 
 import numpy as np
 
@@ -29,7 +30,8 @@ if str(PROJECT_ROOT) not in sys.path:
 from scripts import (
     DEFAULT_STORE_DIR,
     DEFAULT_VECTOR_CONFIG_PATH,
-    resolve_project_file,
+    error_response,
+    load_vector_config,
     resolve_safe_kb_dir,
 )
 
@@ -49,6 +51,16 @@ STOPWORDS = {
 }
 
 
+_TOKEN_RE = re.compile(r"(?:[^\W_]|[-.])+", flags=re.UNICODE)
+
+
+def _restore_silent_e(base: str) -> str:
+    """Restore a dropped silent 'e' on short CVC stems (e.g. 'storing' -> 'store')."""
+    if len(base) >= 3 and base[-1] not in "aeiouy" and (len(base) < 4 or base[-2] in "aeiou"):
+        return base + "e"
+    return base
+
+
 def _stem_word(word: str) -> str:
     """Apply universal deterministic English suffix normalization (Porter-style root extraction)."""
     if len(word) <= 3 or not word.isascii() or any(ch.isdigit() for ch in word):
@@ -62,15 +74,9 @@ def _stem_word(word: str) -> str:
     if word.endswith("ment") and len(word) > 6:
         return word[:-4]
     if word.endswith("ing") and len(word) > 5:
-        base = word[:-3]
-        if len(base) >= 3 and base[-1] not in "aeiouy" and (len(base) < 4 or base[-2] in "aeiou"):
-            return base + "e"
-        return base
+        return _restore_silent_e(word[:-3])
     if word.endswith("ed") and len(word) > 4:
-        base = word[:-2]
-        if len(base) >= 3 and base[-1] not in "aeiouy" and (len(base) < 4 or base[-2] in "aeiou"):
-            return base + "e"
-        return base
+        return _restore_silent_e(word[:-2])
     if word.endswith("es") and len(word) > 4 and not word.endswith(("ses", "xes", "zes")):
         return word[:-1]
     if word.endswith("s") and len(word) > 3 and not word.endswith(("ss", "us", "is")):
@@ -80,7 +86,7 @@ def _stem_word(word: str) -> str:
 
 def tokenize_terms(text: str) -> list[str]:
     """Extract normalized alphanumeric tokens and morphological stems excluding stopwords."""
-    raw_tokens = re.findall(r"(?:[^\W_]|[-.])+", text.lower(), flags=re.UNICODE)
+    raw_tokens = _TOKEN_RE.findall(text.lower())
     cleaned: list[str] = []
     for tok in raw_tokens:
         tok = tok.strip(".-")
@@ -98,35 +104,32 @@ def compute_embedding(text: str, dim: int = 384) -> np.ndarray:
     """Compute a deterministic L2-normalized dense vector via signed feature hashing."""
     if dim <= 0:
         raise ValueError(f"Embedding dimension must be > 0, got {dim}")
-    vec = np.zeros(dim, dtype=np.float32)
     tokens = tokenize_terms(text)
     if not tokens:
-        return vec
+        return np.zeros(dim, dtype=np.float32)
 
-    features: list[tuple[str, float]] = []
-    # Unigrams (higher weight for numbers and technical identifiers)
+    acc = [0.0] * dim
+    blake2b = hashlib.blake2b
+
+    def add_feature(feat: str, weight: float) -> None:
+        h_val = int.from_bytes(blake2b(feat.encode("utf-8"), digest_size=8).digest(), "little")
+        sign = 1.0 if ((h_val >> 32) & 1) == 0 else -1.0
+        acc[h_val % dim] += sign * weight
+        acc[(h_val >> 16) % dim] += (-sign) * (weight * 0.5)
+
+    # Higher weight for numbers and technical identifiers
     for tok in tokens:
-        weight = 2.2 if any(ch.isdigit() for ch in tok) else 1.4
-        features.append((f"u:{tok}", weight))
+        add_feature(f"u:{tok}", 2.2 if any(ch.isdigit() for ch in tok) else 1.4)
 
-    # Bigrams
     for idx in range(len(tokens) - 1):
-        features.append((f"b:{tokens[idx]}_{tokens[idx + 1]}", 1.8))
+        add_feature(f"b:{tokens[idx]}_{tokens[idx + 1]}", 1.8)
 
     # Character 4-grams for morphological/prefix resilience
     joined = " ".join(tokens)
     for idx in range(0, max(0, len(joined) - 3), 2):
-        features.append((f"c:{joined[idx : idx + 4]}", 0.45))
+        add_feature(f"c:{joined[idx : idx + 4]}", 0.45)
 
-    for feat, weight in features:
-        digest = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
-        h_val = int.from_bytes(digest, "little")
-        bucket = h_val % dim
-        sign = 1.0 if ((h_val >> 32) & 1) == 0 else -1.0
-        bucket2 = (h_val >> 16) % dim
-        vec[bucket] += sign * weight
-        vec[bucket2] += (-sign) * (weight * 0.5)
-
+    vec = np.asarray(acc, dtype=np.float32)
     norm = float(np.linalg.norm(vec))
     if norm > 1e-8:
         vec /= norm
@@ -142,98 +145,83 @@ def index_vectors(
     try:
         kb_dir = resolve_safe_kb_dir(store_dir, kb_id)
     except ValueError as exc:
-        err = {
-            "status": "error",
-            "error_code": "INVALID_KB_ID",
-            "message": str(exc),
-        }
-        LOGGER.error(err["message"])
-        return 2, err
+        return error_response(2, "INVALID_KB_ID", str(exc), LOGGER)
 
     chunks_path = kb_dir / "chunks.json"
-    if not chunks_path.exists():
-        err = {
-            "status": "error",
-            "error_code": "CHUNKS_NOT_FOUND",
-            "message": f"Cannot index vectors; chunks.json missing at {chunks_path}",
-        }
-        LOGGER.error(err["message"])
-        return 2, err
+    try:
+        chunks_payload = json.loads(chunks_path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return error_response(
+            2,
+            "CHUNKS_NOT_FOUND",
+            f"Cannot index vectors; chunks.json missing at {chunks_path}",
+            LOGGER,
+        )
 
-    dim = 384
-    resolved_cfg = resolve_project_file(config_path)
-    if resolved_cfg.exists():
-        try:
-            cfg = json.loads(resolved_cfg.read_text(encoding="utf-8-sig"))
-            dim = int(cfg.get("embedding_config", {}).get("embedding_dimension", 384))
-        except Exception:
-            dim = 384
+    cfg = load_vector_config(config_path, LOGGER)
+    try:
+        dim = int(cfg.get("embedding_config", {}).get("embedding_dimension", 384))
+    except (TypeError, ValueError):
+        dim = 384
     if dim <= 0:
-        err = {
-            "status": "error",
-            "error_code": "INVALID_CONFIG",
-            "message": f"Embedding dimension must be > 0, got {dim}",
-        }
-        LOGGER.error(err["message"])
-        return 2, err
+        return error_response(
+            2,
+            "INVALID_CONFIG",
+            f"Embedding dimension must be > 0, got {dim}",
+            LOGGER,
+        )
 
-    data = json.loads(chunks_path.read_text(encoding="utf-8-sig"))
-    chunks: list[dict[str, Any]] = data.get("chunks", [])
-
+    chunks: list[dict[str, Any]] = chunks_payload.get("chunks", [])
     matrix = np.zeros((len(chunks), dim), dtype=np.float32)
     db_path = kb_dir / "vectors.db"
     npy_path = kb_dir / "vectors.npy"
-    tmp_db = kb_dir / f".vectors_{uuid.uuid4().hex[:8]}.db.tmp"
-    tmp_npy = kb_dir / f".vectors_{uuid.uuid4().hex[:8]}.npy.tmp"
 
-    conn = sqlite3.connect(str(tmp_db))
+    with tempfile.NamedTemporaryFile(dir=kb_dir, prefix=".vectors_", suffix=".db.tmp", delete=False) as tf_db:
+        tmp_db = Path(tf_db.name)
+    with tempfile.NamedTemporaryFile(dir=kb_dir, prefix=".vectors_", suffix=".npy.tmp", delete=False) as tf_npy:
+        tmp_npy = Path(tf_npy.name)
+
     try:
-        cur = conn.cursor()
-        cur.execute(
-            """
-            CREATE TABLE chunk_vectors (
-                row_idx INTEGER PRIMARY KEY,
-                chunk_id TEXT UNIQUE NOT NULL,
-                doc_name TEXT NOT NULL,
-                section TEXT NOT NULL,
-                page_number INTEGER NOT NULL,
-                embedding_dim INTEGER NOT NULL,
-                vector_blob BLOB NOT NULL
-            )
-            """
-        )
-        for idx, chunk in enumerate(chunks):
-            composite_text = (
-                f"{chunk.get('doc_name', '')} {chunk.get('chapter', '')} "
-                f"{chunk.get('section', '')} {chunk.get('text', '')}"
-            )
-            emb = compute_embedding(composite_text, dim=dim)
-            matrix[idx] = emb
+        with closing(sqlite3.connect(str(tmp_db))) as conn:
+            cur = conn.cursor()
             cur.execute(
                 """
-                INSERT INTO chunk_vectors (
-                    row_idx, chunk_id, doc_name, section, page_number, embedding_dim, vector_blob
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    idx,
-                    chunk["chunk_id"],
-                    chunk.get("doc_name", ""),
-                    chunk.get("section", ""),
-                    int(chunk.get("page_number", 1)),
-                    dim,
-                    emb.tobytes(),
-                ),
+                CREATE TABLE chunk_vectors (
+                    row_idx INTEGER PRIMARY KEY,
+                    chunk_id TEXT UNIQUE NOT NULL,
+                    doc_name TEXT NOT NULL,
+                    section TEXT NOT NULL,
+                    page_number INTEGER NOT NULL,
+                    embedding_dim INTEGER NOT NULL,
+                    vector_blob BLOB NOT NULL
+                )
+                """
             )
-        conn.commit()
-    except Exception:
-        conn.close()
-        tmp_db.unlink(missing_ok=True)
-        raise
-    else:
-        conn.close()
+            for idx, chunk in enumerate(chunks):
+                composite_text = (
+                    f"{chunk.get('doc_name', '')} {chunk.get('chapter', '')} "
+                    f"{chunk.get('section', '')} {chunk.get('text', '')}"
+                )
+                emb = compute_embedding(composite_text, dim=dim)
+                matrix[idx] = emb
+                cur.execute(
+                    """
+                    INSERT INTO chunk_vectors (
+                        row_idx, chunk_id, doc_name, section, page_number, embedding_dim, vector_blob
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        idx,
+                        chunk["chunk_id"],
+                        chunk.get("doc_name", ""),
+                        chunk.get("section", ""),
+                        int(chunk.get("page_number", 1)),
+                        dim,
+                        emb.tobytes(),
+                    ),
+                )
+            conn.commit()
 
-    try:
         with tmp_npy.open("wb") as fh:
             np.save(fh, matrix)
         os.replace(tmp_db, db_path)

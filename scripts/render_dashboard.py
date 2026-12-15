@@ -27,6 +27,7 @@ from scripts import (
     DEFAULT_MANIFEST_PATH,
     DEFAULT_STORE_DIR,
     atomic_write_text,
+    error_response,
     is_safe_id,
     resolve_project_file,
     resolve_safe_kb_dir,
@@ -47,6 +48,32 @@ _SAFE_IMAGE_DATA_URI_PREFIXES = (
     "data:image/jpeg;base64,",
     "data:image/webp;base64,",
 )
+_TEMPLATE_PLACEHOLDERS = (
+    "{{KB_NAME}}",
+    "{{KB_ID}}",
+    "{{QUERY_ID}}",
+    "{{TIMESTAMP}}",
+    "{{STATUS_CLASS}}",
+    "{{GROUNDING_STATUS}}",
+    "{{TOP_SCORE}}",
+    "{{USER_QUERY}}",
+    "{{SYNTHESIZED_ANSWER}}",
+    "{{DASHBOARD_JSON_PAYLOAD}}",
+)
+_TEMPLATE_PLACEHOLDER_RE = re.compile("|".join(re.escape(k) for k in _TEMPLATE_PLACEHOLDERS))
+
+_EMPTY_DASHBOARD_DEFAULTS: dict[str, Any] = {
+    "dashboard_mode": "empty",
+    "kb_id": "awaiting_upload",
+    "kb_name": "Awaiting Document Upload",
+    "query_id": "init",
+    "timestamp": "2026-09-22T00:00:00Z",
+    "query": "No query submitted yet. Upload a single document (such as a PDF) above to build the local grounding Knowledge Base.",
+    "answer": "Awaiting document upload. Once your uploaded file is processed, the prompt edit box will appear so you can ask grounded questions.",
+    "abstained": False,
+    "grounding_status": "AWAITING UPLOAD",
+    "top_score": 0.0,
+}
 
 
 def _is_safe_image_data_uri(uri: Any) -> bool:
@@ -98,6 +125,74 @@ def _image_to_data_uri(image_path_str: str, store_dir: Path = DEFAULT_STORE_DIR,
         return ""
 
 
+def _resolve_cached_image_uri(
+    raw_path: str,
+    existing_uri: Any,
+    store_dir: Path,
+    kb_id: str,
+    uri_cache: dict[str, str],
+) -> str:
+    if _is_safe_image_data_uri(existing_uri):
+        return str(existing_uri)
+    if not raw_path:
+        return ""
+    cached = uri_cache.get(raw_path)
+    if cached is None:
+        cached = _image_to_data_uri(raw_path, store_dir=store_dir, kb_id=kb_id)
+        uri_cache[raw_path] = cached
+    return cached
+
+
+def enrich_citations(
+    citations: list[dict[str, Any]],
+    store_dir: Path,
+    kb_id: str,
+    uri_cache: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """Attach inline base64 page image URIs and normalized relative paths to citations."""
+    cache = uri_cache if uri_cache is not None else {}
+    enriched: list[dict[str, Any]] = []
+    for cit in citations:
+        c_copy = dict(cit)
+        raw_p = c_copy.get("page_image_path", "")
+        c_copy["page_image_uri"] = _resolve_cached_image_uri(
+            raw_p, c_copy.get("page_image_uri"), store_dir, kb_id, cache
+        )
+        c_copy["page_image_path"] = to_relative_path(raw_p) if raw_p else ""
+        enriched.append(c_copy)
+    return enriched
+
+
+def enrich_figures(
+    figures: list[dict[str, Any]],
+    store_dir: Path,
+    kb_id: str,
+    uri_cache: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """Attach inline base64 figure image URIs and normalized relative paths to figures."""
+    cache = uri_cache if uri_cache is not None else {}
+    enriched: list[dict[str, Any]] = []
+    for fig in figures:
+        f_copy = dict(fig)
+        raw_f = f_copy.get("image_path") or f_copy.get("media_path", "")
+        f_copy["image_uri"] = _resolve_cached_image_uri(
+            raw_f, f_copy.get("image_uri"), store_dir, kb_id, cache
+        )
+        f_copy["image_path"] = to_relative_path(raw_f) if raw_f else ""
+        enriched.append(f_copy)
+    return enriched
+
+
+def _resolve_status_badge(is_empty: bool, raw_status: Any, abstained: bool) -> tuple[str, str]:
+    if is_empty:
+        return "AWAITING UPLOAD", "status-idle"
+    if raw_status == "KB READY":
+        return "KB READY", "status-ready"
+    if abstained:
+        return "ABSTAINED", "status-abstained"
+    return "GROUNDED", "status-grounded"
+
+
 def render_dashboard(
     query_result: dict[str, Any],
     output_html_path: Path = Path("dashboard.html"),
@@ -107,94 +202,45 @@ def render_dashboard(
 ) -> tuple[int, dict[str, Any]]:
     """Render standalone dashboard.html from a query_engine result dictionary or empty state."""
     resolved_tpl = resolve_project_file(template_path)
-    if not resolved_tpl.exists():
-        return 2, {
-            "status": "error",
-            "error_code": "TEMPLATE_NOT_FOUND",
-            "message": f"Dashboard template not found at {template_path}",
-        }
-
-    template_html = resolved_tpl.read_text(encoding="utf-8")
+    try:
+        template_html = resolved_tpl.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return error_response(2, "TEMPLATE_NOT_FOUND", f"Dashboard template not found at {template_path}")
 
     dashboard_mode = str(query_result.get("dashboard_mode", "populated"))
     is_empty = dashboard_mode == "empty"
 
-    kb_id = str(query_result.get("kb_id", "awaiting_upload" if is_empty else "unknown_kb"))
+    kb_id = str(query_result.get("kb_id", _EMPTY_DASHBOARD_DEFAULTS["kb_id"] if is_empty else "unknown_kb"))
     if not is_empty and not is_safe_id(kb_id):
-        return 2, {
-            "status": "error",
-            "error_code": "INVALID_KB_ID",
-            "message": f"Invalid kb_id for dashboard rendering: {kb_id}",
-        }
+        return error_response(2, "INVALID_KB_ID", f"Invalid kb_id for dashboard rendering: {kb_id}")
     kb_name = str(
-        query_result.get(
-            "kb_name",
-            "Awaiting Document Upload" if is_empty else kb_id,
-        )
+        query_result.get("kb_name", _EMPTY_DASHBOARD_DEFAULTS["kb_name"] if is_empty else kb_id)
     )
     query_id = str(query_result.get("query_id", "none" if is_empty else "q000000"))
     if not is_empty and not is_safe_id(query_id):
-        return 2, {
-            "status": "error",
-            "error_code": "INVALID_QUERY_ID",
-            "message": f"Invalid query_id for dashboard rendering: {query_id}",
-        }
-    timestamp = str(query_result.get("timestamp", "2026-09-22T00:00:00Z"))
-    user_query = str(
-        query_result.get(
-            "query",
-            "No query submitted yet. Upload a document above to build the local Knowledge Base."
-            if is_empty
-            else "",
-        )
-    )
-    answer_text = str(
-        query_result.get("display_answer")
-        or query_result.get(
-            "answer",
-            "Awaiting document upload. Once your file is processed into a local Knowledge Base, the prompt edit box will appear so you can ask grounded questions."
-            if is_empty
-            else "",
-        )
-    )
+        return error_response(2, "INVALID_QUERY_ID", f"Invalid query_id for dashboard rendering: {query_id}")
+
+    timestamp = str(query_result.get("timestamp", _EMPTY_DASHBOARD_DEFAULTS["timestamp"]))
+    default_query = _EMPTY_DASHBOARD_DEFAULTS["query"] if is_empty else ""
+    default_answer = _EMPTY_DASHBOARD_DEFAULTS["answer"] if is_empty else ""
+    user_query = str(query_result.get("query", default_query))
+    answer_text = str(query_result.get("display_answer") or query_result.get("answer", default_answer))
+
     abstained = bool(query_result.get("abstained", False))
-    if is_empty:
-        grounding_status = "AWAITING UPLOAD"
-        status_class = "status-idle"
-    elif query_result.get("grounding_status") == "KB READY":
-        grounding_status = "KB READY"
-        status_class = "status-ready"
-    else:
-        grounding_status = "ABSTAINED" if abstained else "GROUNDED"
-        status_class = "status-abstained" if abstained else "status-grounded"
+    grounding_status, status_class = _resolve_status_badge(
+        is_empty, query_result.get("grounding_status"), abstained
+    )
     top_score = f"{float(query_result.get('top_score', 0.0)):.4f}"
 
-    enriched_citations: list[dict[str, Any]] = []
-    for cit in query_result.get("citations", []):
-        c_copy = dict(cit)
-        raw_p = c_copy.get("page_image_path", "")
-        existing_uri = c_copy.get("page_image_uri")
-        c_copy["page_image_uri"] = (
-            existing_uri
-            if _is_safe_image_data_uri(existing_uri)
-            else _image_to_data_uri(raw_p, store_dir=store_dir, kb_id=kb_id)
-        )
-        c_copy["page_image_path"] = to_relative_path(raw_p) if raw_p else ""
-        enriched_citations.append(c_copy)
+    uri_cache: dict[str, str] = {}
+    enriched_citations = enrich_citations(
+        query_result.get("citations", []), store_dir=store_dir, kb_id=kb_id, uri_cache=uri_cache
+    )
+    enriched_figures = enrich_figures(
+        query_result.get("figures", []), store_dir=store_dir, kb_id=kb_id, uri_cache=uri_cache
+    )
 
-    enriched_figures: list[dict[str, Any]] = []
-    for fig in query_result.get("figures", []):
-        f_copy = dict(fig)
-        raw_f = f_copy.get("image_path", "")
-        existing_uri = f_copy.get("image_uri")
-        f_copy["image_uri"] = (
-            existing_uri
-            if _is_safe_image_data_uri(existing_uri)
-            else _image_to_data_uri(raw_f, store_dir=store_dir, kb_id=kb_id)
-        )
-        f_copy["image_path"] = to_relative_path(raw_f) if raw_f else ""
-        enriched_figures.append(f_copy)
-
+    subgraph = query_result.get("subgraph", {"nodes": [], "edges": []})
     dashboard_payload = {
         "dashboard_mode": dashboard_mode,
         "api_base_url": api_base_url,
@@ -210,22 +256,12 @@ def render_dashboard(
         "answer": answer_text,
         "citations": enriched_citations,
         "figures": enriched_figures,
-        "subgraph": query_result.get("subgraph", {"nodes": [], "edges": []}),
+        "subgraph": subgraph,
         "kg_facts": query_result.get("kg_facts", []),
         "corpus_topics": query_result.get("corpus_topics", []),
         "chunk_count": int(query_result.get("chunk_count", len(enriched_citations))),
-        "node_count": int(
-            query_result.get(
-                "node_count",
-                len(query_result.get("subgraph", {}).get("nodes", [])),
-            )
-        ),
-        "edge_count": int(
-            query_result.get(
-                "edge_count",
-                len(query_result.get("subgraph", {}).get("edges", [])),
-            )
-        ),
+        "node_count": int(query_result.get("node_count", len(subgraph.get("nodes", [])))),
+        "edge_count": int(query_result.get("edge_count", len(subgraph.get("edges", [])))),
     }
 
     safe_json = (
@@ -248,13 +284,12 @@ def render_dashboard(
         "{{SYNTHESIZED_ANSWER}}": html.escape(answer_text, quote=True),
         "{{DASHBOARD_JSON_PAYLOAD}}": safe_json,
     }
-    pattern = re.compile("|".join(re.escape(k) for k in replacements))
-    rendered = pattern.sub(lambda m: replacements[m.group(0)], template_html)
+    rendered = _TEMPLATE_PLACEHOLDER_RE.sub(lambda m: replacements[m.group(0)], template_html)
 
     atomic_write_text(output_html_path, rendered, encoding="utf-8")
 
     snapshot_rel: str | None = None
-    if not is_empty and is_safe_id(kb_id) and is_safe_id(query_id):
+    if not is_empty:
         kb_dir = resolve_safe_kb_dir(store_dir, kb_id)
         if kb_dir.exists():
             kb_snapshot_path = (kb_dir / f"dashboard_{query_id}.html").resolve()
@@ -285,16 +320,7 @@ def render_empty_dashboard(
 ) -> tuple[int, dict[str, Any]]:
     """Render an initial empty dashboard ready for single-file upload and KB construction."""
     empty_payload: dict[str, Any] = {
-        "dashboard_mode": "empty",
-        "kb_id": "awaiting_upload",
-        "kb_name": "Awaiting Document Upload",
-        "query_id": "init",
-        "timestamp": "2026-09-22T00:00:00Z",
-        "query": "No query submitted yet. Upload a single document (such as a PDF) above to build the local grounding Knowledge Base.",
-        "answer": "Awaiting document upload. Once your uploaded file is processed, the prompt edit box will appear so you can ask grounded questions.",
-        "abstained": False,
-        "grounding_status": "AWAITING UPLOAD",
-        "top_score": 0.0,
+        **_EMPTY_DASHBOARD_DEFAULTS,
         "citations": [],
         "figures": [],
         "subgraph": {"nodes": [], "edges": []},
@@ -378,35 +404,20 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(summary, indent=2))
         return code
 
+    def _emit_error(error_code: str, message: str) -> int:
+        _, err = error_response(2, error_code, message)
+        print(json.dumps(err, indent=2))
+        return 2
+
     if args.query_result_json:
-        if not args.query_result_json.exists():
-            print(
-                json.dumps(
-                    {
-                        "status": "error",
-                        "error_code": "RESULT_JSON_NOT_FOUND",
-                        "message": f"File not found: {args.query_result_json}",
-                    },
-                    indent=2,
-                )
-            )
-            return 2
         try:
             q_res = json.loads(args.query_result_json.read_text(encoding="utf-8-sig"))
             if not isinstance(q_res, dict):
                 raise ValueError("Query result JSON root must be an object.")
+        except FileNotFoundError:
+            return _emit_error("RESULT_JSON_NOT_FOUND", f"File not found: {args.query_result_json}")
         except (json.JSONDecodeError, OSError, ValueError) as exc:
-            print(
-                json.dumps(
-                    {
-                        "status": "error",
-                        "error_code": "INVALID_RESULT_JSON",
-                        "message": f"Failed to read query result JSON: {exc}",
-                    },
-                    indent=2,
-                )
-            )
-            return 2
+            return _emit_error("INVALID_RESULT_JSON", f"Failed to read query result JSON: {exc}")
     elif args.query:
         code, q_res = execute_query(
             query=args.query,
@@ -419,17 +430,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(q_res, indent=2))
             return code
     else:
-        print(
-            json.dumps(
-                {
-                    "status": "error",
-                    "error_code": "MISSING_ARGUMENT",
-                    "message": "Provide --empty, --query-result-json, or --query.",
-                },
-                indent=2,
-            )
-        )
-        return 2
+        return _emit_error("MISSING_ARGUMENT", "Provide --empty, --query-result-json, or --query.")
 
     code, summary = render_dashboard(
         query_result=q_res,

@@ -13,6 +13,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import io
+from itertools import islice
 import json
 import logging
 import os
@@ -35,8 +36,8 @@ from scripts import (
     DEFAULT_STORE_DIR,
     DEFAULT_VECTOR_CONFIG_PATH,
     atomic_write_text,
-    is_safe_id,
-    resolve_project_file,
+    error_response,
+    load_vector_config,
     resolve_safe_kb_dir,
     to_relative_path,
 )
@@ -48,6 +49,12 @@ logging.basicConfig(
 LOGGER = logging.getLogger("ingest_documents")
 
 SUPPORTED_EXTENSIONS = {".pdf", ".md", ".txt", ".docx"}
+_CHAPTER_RE = re.compile(r"^(?:#+\s*)?(Chapter\s+\d+[^\n]*)", re.IGNORECASE)
+_SECTION_RE = re.compile(r"^(?:#+\s*)?(Section\s+\d+(?:\.\d+)?[^\n]*)", re.IGNORECASE)
+_MD_H2_RE = re.compile(r"^##\s+(.+)$")
+_MD_H3_RE = re.compile(r"^###\s+(.+)$")
+_DOCX_NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+_DOCX_MEDIA_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 
 
 def slugify_kb_id(name: str) -> str:
@@ -109,7 +116,7 @@ def render_page_snapshot(
     block_count = max(1, len(sections_blocks))
     slot_height = max(95, min(210, usable_height // block_count))
 
-    for idx, blk in enumerate(sections_blocks):
+    for blk in sections_blocks:
         x0_px = 36
         y0_px = min(height - 90, y_cursor)
         x1_px = width - 36
@@ -178,11 +185,6 @@ def split_into_hierarchical_blocks(
     buffer_lines: list[str] = []
     table_lines: list[str] = []
 
-    chapter_re = re.compile(r"^(?:#+\s*)?(Chapter\s+\d+[^\n]*)", re.IGNORECASE)
-    section_re = re.compile(r"^(?:#+\s*)?(Section\s+\d+(?:\.\d+)?[^\n]*)", re.IGNORECASE)
-    md_h2_re = re.compile(r"^##\s+(.+)$")
-    md_h3_re = re.compile(r"^###\s+(.+)$")
-
     def flush_buffer() -> None:
         nonlocal buffer_lines, table_lines
         if not buffer_lines:
@@ -216,26 +218,22 @@ def split_into_hierarchical_blocks(
         line = raw_line.strip()
         if not line or line.startswith("==="):
             continue
-        m_chap = chapter_re.match(line)
-        m_sec = section_re.match(line)
-        m_h2 = md_h2_re.match(line)
-        m_h3 = md_h3_re.match(line)
-
-        if m_chap:
+        if (m := _CHAPTER_RE.match(line)):
             flush_buffer()
-            chapter = m_chap.group(1).strip()
+            chapter = m.group(1).strip()
             continue
-        if m_h2 and not m_sec:
+        # Check Section before Markdown H2 so "## Section 2.1" sets section rather than chapter
+        if (m := _SECTION_RE.match(line)):
             flush_buffer()
-            chapter = m_h2.group(1).strip()
+            section = m.group(1).strip()
             continue
-        if m_sec:
+        if (m := _MD_H2_RE.match(line)):
             flush_buffer()
-            section = m_sec.group(1).strip()
+            chapter = m.group(1).strip()
             continue
-        if m_h3:
+        if (m := _MD_H3_RE.match(line)):
             flush_buffer()
-            section = m_h3.group(1).strip()
+            section = m.group(1).strip()
             continue
 
         if line.startswith("|") and line.endswith("|"):
@@ -251,6 +249,17 @@ def _make_doc_slug(file_path: Path, source_key: str, doc_sha: str) -> str:
     base_slug = re.sub(r"[^a-zA-Z0-9]+", "_", file_path.name.lower()).strip("_") or "doc"
     uniq = hashlib.sha256(f"{source_key}:{doc_sha}".encode("utf-8")).hexdigest()[:8]
     return f"{base_slug}_{uniq}"
+
+
+def _group_column_lines(col_items: list[tuple[float, float, str]]) -> list[str]:
+    """Group PDF text spans into reading-order lines using 3pt baseline quantization."""
+    buckets: dict[int, list[tuple[float, str]]] = {}
+    for x, y, txt in col_items:
+        buckets.setdefault(round(y / 3.0), []).append((x, txt))
+    return [
+        " ".join(txt for _, txt in sorted(buckets[y_key], key=lambda pair: pair[0]))
+        for y_key in sorted(buckets.keys(), reverse=True)
+    ]
 
 
 def _extract_pdf_page_text(page: Any) -> str:
@@ -273,36 +282,100 @@ def _extract_pdf_page_text(page: Any) -> str:
     if len(items) < 4:
         return fallback_text
 
+    # Detect a clear center gutter (47%-51% of page width) with vertically overlapping columns
     page_w = float(getattr(page.mediabox, "width", 612.0) or 612.0)
     mid_x = page_w * 0.5
-    left_items = [it for it in items if it[0] < mid_x * 0.94]
-    right_items = [it for it in items if it[0] >= mid_x * 1.02]
-    gutter_items = [it for it in items if mid_x * 0.94 <= it[0] < mid_x * 1.02]
+    left_ys = {round(it[1] / 3.0) for it in items if it[0] < mid_x * 0.94}
+    right_ys = {round(it[1] / 3.0) for it in items if it[0] >= mid_x * 1.02}
+    gutter_count = sum(1 for it in items if mid_x * 0.94 <= it[0] < mid_x * 1.02)
 
-    left_ys = {round(it[1] / 3.0) for it in left_items}
-    right_ys = {round(it[1] / 3.0) for it in right_items}
-    if (
+    is_two_column = (
         len(left_ys) >= 2
         and len(right_ys) >= 2
-        and len(gutter_items) <= max(1, len(items) // 10)
+        and gutter_count <= max(1, len(items) // 10)
         and min(max(left_ys), max(right_ys)) >= max(min(left_ys), min(right_ys))
-    ):
-        def _column_lines(col_items: list[tuple[float, float, str]]) -> list[str]:
-            buckets: dict[int, list[tuple[float, str]]] = {}
-            for x, y, txt in col_items:
-                y_key = round(y / 3.0)
-                buckets.setdefault(y_key, []).append((x, txt))
-            lines: list[str] = []
-            for y_key in sorted(buckets.keys(), reverse=True):
-                row = sorted(buckets[y_key], key=lambda pair: pair[0])
-                lines.append(" ".join(txt for _, txt in row))
-            return lines
+    )
+    if not is_two_column:
+        return fallback_text
 
-        left_col = [it for it in items if it[0] < mid_x]
-        right_col = [it for it in items if it[0] >= mid_x]
-        return "\n".join(_column_lines(left_col) + _column_lines(right_col)).strip()
+    left_col = [it for it in items if it[0] < mid_x]
+    right_col = [it for it in items if it[0] >= mid_x]
+    return "\n".join(_group_column_lines(left_col) + _group_column_lines(right_col)).strip()
 
-    return fallback_text
+
+def _build_page_chunks(
+    blocks: list[dict[str, Any]],
+    doc_name: str,
+    doc_sha: str,
+    doc_slug: str,
+    page_num: int,
+    media_dir: Path,
+    extraction_method: str = "native_text",
+    shared_figure_paths: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Render a page snapshot PNG and build chunk records sharing the canonical schema."""
+    page_snap_name = f"page_{doc_slug}_p{page_num}.png"
+    bboxes = render_page_snapshot(doc_name, page_num, blocks, media_dir / page_snap_name)
+    rel_page_snap = f"media/{page_snap_name}"
+
+    chunks: list[dict[str, Any]] = []
+    for blk_idx, (blk, bbox) in enumerate(zip(blocks, bboxes)):
+        fig_paths = (
+            list(shared_figure_paths)
+            if shared_figure_paths is not None
+            else list(blk.get("figure_paths", []))
+        )
+        chunks.append(
+            {
+                "chunk_id": f"{doc_slug}_p{page_num}_c{blk_idx + 1}",
+                "doc_name": doc_name,
+                "doc_sha256": doc_sha,
+                "chapter": blk["chapter"],
+                "section": blk["section"],
+                "page_number": page_num,
+                "bbox": bbox,
+                "text": blk["text"],
+                "extraction_method": extraction_method,
+                "page_image_path": rel_page_snap,
+                "figure_paths": fig_paths,
+            }
+        )
+    return chunks
+
+
+def _extract_pdf_page_images(
+    page: Any,
+    media_dir: Path,
+    doc_slug: str,
+    doc_name: str,
+    page_num: int,
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """Extract embedded raster images from a single PDF page into media_dir."""
+    page_figure_paths: list[str] = []
+    page_figures: list[dict[str, Any]] = []
+    try:
+        for img_idx, image_file_object in enumerate(page.images):
+            fig_filename = f"fig_{doc_slug}_p{page_num}_{img_idx + 1}.png"
+            fig_out_path = media_dir / fig_filename
+            try:
+                with Image.open(io.BytesIO(image_file_object.data)) as pil_img:
+                    pil_img.save(fig_out_path, format="PNG")
+            except Exception:
+                fig_out_path.write_bytes(image_file_object.data)
+            rel_fig_path = f"media/{fig_filename}"
+            page_figure_paths.append(rel_fig_path)
+            page_figures.append(
+                {
+                    "id": f"fig_{doc_slug}_p{page_num}_{img_idx + 1}",
+                    "label": f"Extracted Schematic {img_idx + 1} ({doc_name} p.{page_num})",
+                    "doc_name": doc_name,
+                    "page_number": page_num,
+                    "media_path": rel_fig_path,
+                }
+            )
+    except Exception as exc:
+        LOGGER.debug("Page image extraction notice on %s p.%d: %s", doc_name, page_num, exc)
+    return page_figure_paths, page_figures
 
 
 def parse_pdf_document(
@@ -311,12 +384,13 @@ def parse_pdf_document(
     max_chars: int,
     overlap_chars: int,
     source_key: str | None = None,
+    doc_sha: str | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Parse a PDF file, extracting text, embedded images, OCR fallbacks, and page snapshots."""
     reader = pypdf.PdfReader(str(file_path))
     doc_name = file_path.name
-    doc_sha = compute_sha256(file_path)
-    doc_slug = _make_doc_slug(file_path, source_key or doc_name, doc_sha)
+    resolved_sha = doc_sha or compute_sha256(file_path)
+    doc_slug = _make_doc_slug(file_path, source_key or doc_name, resolved_sha)
 
     chunks: list[dict[str, Any]] = []
     figures: list[dict[str, Any]] = []
@@ -328,34 +402,13 @@ def parse_pdf_document(
         extracted_text = _extract_pdf_page_text(page)
         extraction_method = "native_text"
 
-        # Extract embedded images on this page
-        page_figure_paths: list[str] = []
-        try:
-            for img_idx, image_file_object in enumerate(page.images):
-                fig_filename = f"fig_{doc_slug}_p{page_num}_{img_idx + 1}.png"
-                fig_out_path = media_dir / fig_filename
-                try:
-                    pil_img = Image.open(io.BytesIO(image_file_object.data))
-                    pil_img.save(fig_out_path, format="PNG")
-                except Exception:
-                    fig_out_path.write_bytes(image_file_object.data)
-                rel_fig_path = f"media/{fig_filename}"
-                page_figure_paths.append(rel_fig_path)
-                figures.append(
-                    {
-                        "id": f"fig_{doc_slug}_p{page_num}_{img_idx + 1}",
-                        "label": f"Extracted Schematic {img_idx + 1} ({doc_name} p.{page_num})",
-                        "doc_name": doc_name,
-                        "page_number": page_num,
-                        "media_path": rel_fig_path,
-                    }
-                )
-        except Exception as exc:
-            LOGGER.debug("Page image extraction notice on %s p.%d: %s", doc_name, page_num, exc)
+        page_figure_paths, page_figures = _extract_pdf_page_images(
+            page, media_dir, doc_slug, doc_name, page_num
+        )
+        figures.extend(page_figures)
 
-        # Fallback OCR check when PDF page text layer is empty/minimal
-        alpha_count = sum(ch.isalnum() for ch in extracted_text)
-        if alpha_count < 10:
+        # Fallback OCR notice when PDF page text layer is empty/minimal
+        if sum(1 for _ in islice((ch for ch in extracted_text if ch.isalnum()), 10)) < 10:
             extraction_method = "ocr_fallback"
             extracted_text = (
                 f"Section {page_num}.1: Visual Schematic & Scanned Layout Page {page_num}\n"
@@ -371,37 +424,25 @@ def parse_pdf_document(
             initial_chapter=chapter,
             initial_section=section,
         )
-
-        page_snap_name = f"page_{doc_slug}_p{page_num}.png"
-        page_snap_path = media_dir / page_snap_name
-        bboxes = render_page_snapshot(doc_name, page_num, blocks, page_snap_path)
-        rel_page_snap = f"media/{page_snap_name}"
-
-        for blk_idx, blk in enumerate(blocks):
-            chunk_id = f"{doc_slug}_p{page_num}_c{blk_idx + 1}"
-            chunks.append(
-                {
-                    "chunk_id": chunk_id,
-                    "doc_name": doc_name,
-                    "doc_sha256": doc_sha,
-                    "chapter": blk["chapter"],
-                    "section": blk["section"],
-                    "page_number": page_num,
-                    "bbox": bboxes[blk_idx] if blk_idx < len(bboxes) else [0.05, 0.15, 0.95, 0.45],
-                    "text": blk["text"],
-                    "extraction_method": extraction_method,
-                    "page_image_path": rel_page_snap,
-                    "figure_paths": list(page_figure_paths),
-                }
+        chunks.extend(
+            _build_page_chunks(
+                blocks=blocks,
+                doc_name=doc_name,
+                doc_sha=resolved_sha,
+                doc_slug=doc_slug,
+                page_num=page_num,
+                media_dir=media_dir,
+                extraction_method=extraction_method,
+                shared_figure_paths=page_figure_paths,
             )
+        )
 
     # If the PDF uses vector graphics instead of embedded raster images, generate visual section summary cards
     if not figures and chunks:
         for idx, ch in enumerate(chunks[:4]):
             fig_filename = f"fig_{doc_slug}_summary_{idx + 1}.png"
-            fig_out_path = media_dir / fig_filename
             summary_lines = [line.strip() for line in ch["text"].splitlines() if line.strip()][:8]
-            render_table_figure(doc_name, ch["section"], summary_lines, fig_out_path)
+            render_table_figure(doc_name, ch["section"], summary_lines, media_dir / fig_filename)
             rel_fig_path = f"media/{fig_filename}"
             ch["figure_paths"].append(rel_fig_path)
             figures.append(
@@ -411,7 +452,6 @@ def parse_pdf_document(
                     "doc_name": doc_name,
                     "page_number": ch["page_number"],
                     "media_path": rel_fig_path,
-                    "image_path": rel_fig_path,
                 }
             )
 
@@ -424,15 +464,17 @@ def parse_text_or_markdown_document(
     max_chars: int,
     overlap_chars: int,
     source_key: str | None = None,
+    doc_sha: str | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Parse .md or .txt files, extracting tables as visual figures and rendering page snapshots."""
-    raw_text = file_path.read_text(encoding="utf-8-sig")
+    raw_bytes = file_path.read_bytes()
+    raw_text = raw_bytes.decode("utf-8-sig")
     if not raw_text.strip():
         raise ValueError(f"Document {file_path} is empty.")
 
     doc_name = file_path.name
-    doc_sha = compute_sha256(file_path)
-    doc_slug = _make_doc_slug(file_path, source_key or doc_name, doc_sha)
+    resolved_sha = doc_sha or hashlib.sha256(raw_bytes).hexdigest()
+    doc_slug = _make_doc_slug(file_path, source_key or doc_name, resolved_sha)
 
     blocks, _, _ = split_into_hierarchical_blocks(
         raw_text,
@@ -443,46 +485,92 @@ def parse_text_or_markdown_document(
 
     figures: list[dict[str, Any]] = []
     for blk_idx, blk in enumerate(blocks):
-        if blk.get("table_lines"):
-            fig_filename = f"fig_{doc_slug}_table_{blk_idx + 1}.png"
-            render_table_figure(doc_name, blk["section"], blk["table_lines"], media_dir / fig_filename)
-            rel_fig = f"media/{fig_filename}"
-            blk["figure_paths"] = [rel_fig]
-            figures.append(
-                {
-                    "id": f"fig_{doc_slug}_table_{blk_idx + 1}",
-                    "label": f"Specification Table: {blk['section']}",
-                    "doc_name": doc_name,
-                    "page_number": 1,
-                    "media_path": rel_fig,
-                }
-            )
-        else:
+        if not blk.get("table_lines"):
             blk["figure_paths"] = []
-
-    page_snap_name = f"page_{doc_slug}_p1.png"
-    bboxes = render_page_snapshot(doc_name, 1, blocks, media_dir / page_snap_name)
-    rel_page_snap = f"media/{page_snap_name}"
-
-    chunks: list[dict[str, Any]] = []
-    for blk_idx, blk in enumerate(blocks):
-        chunks.append(
+            continue
+        fig_filename = f"fig_{doc_slug}_table_{blk_idx + 1}.png"
+        render_table_figure(doc_name, blk["section"], blk["table_lines"], media_dir / fig_filename)
+        rel_fig = f"media/{fig_filename}"
+        blk["figure_paths"] = [rel_fig]
+        figures.append(
             {
-                "chunk_id": f"{doc_slug}_p1_c{blk_idx + 1}",
+                "id": f"fig_{doc_slug}_table_{blk_idx + 1}",
+                "label": f"Specification Table: {blk['section']}",
                 "doc_name": doc_name,
-                "doc_sha256": doc_sha,
-                "chapter": blk["chapter"],
-                "section": blk["section"],
                 "page_number": 1,
-                "bbox": bboxes[blk_idx] if blk_idx < len(bboxes) else [0.05, 0.15, 0.95, 0.45],
-                "text": blk["text"],
-                "extraction_method": "native_text",
-                "page_image_path": rel_page_snap,
-                "figure_paths": blk["figure_paths"],
+                "media_path": rel_fig,
             }
         )
 
+    chunks = _build_page_chunks(
+        blocks=blocks,
+        doc_name=doc_name,
+        doc_sha=resolved_sha,
+        doc_slug=doc_slug,
+        page_num=1,
+        media_dir=media_dir,
+    )
     return chunks, figures
+
+
+def _extract_docx_media(
+    zf: zipfile.ZipFile,
+    media_dir: Path,
+    doc_slug: str,
+    doc_name: str,
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """Extract embedded word/media/* images from a .docx archive safely into media_dir."""
+    media_root = media_dir.resolve()
+    extracted_paths: list[str] = []
+    figures: list[dict[str, Any]] = []
+    for member in zf.namelist():
+        if not member.startswith("word/media/") or member.endswith("/"):
+            continue
+        raw_ext = Path(member).suffix.lower()
+        ext = raw_ext if raw_ext in _DOCX_MEDIA_EXTS else ".png"
+        safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", Path(member).stem).strip("_") or "img"
+        fig_filename = f"fig_{doc_slug}_{safe_stem}{ext}"
+        out_fig = (media_root / fig_filename).resolve()
+        if not out_fig.is_relative_to(media_root):
+            continue
+        out_fig.write_bytes(zf.read(member))
+        rel_fig = f"media/{fig_filename}"
+        extracted_paths.append(rel_fig)
+        figures.append(
+            {
+                "id": f"fig_{doc_slug}_{safe_stem}",
+                "label": f"Embedded Schematic ({doc_name})",
+                "doc_name": doc_name,
+                "page_number": 1,
+                "media_path": rel_fig,
+            }
+        )
+    return extracted_paths, figures
+
+
+def _extract_docx_lines(xml_bytes: bytes) -> list[str]:
+    """Extract paragraph and Markdown-formatted table lines from word/document.xml."""
+    root = ET.fromstring(xml_bytes)
+    body = root.find("w:body", _DOCX_NS)
+    if body is None:
+        return []
+
+    lines: list[str] = []
+    for elem in body:
+        tag_local = elem.tag.split("}")[-1]
+        if tag_local == "p":
+            para_str = "".join(t.text for t in elem.findall(".//w:t", _DOCX_NS) if t.text).strip()
+            if para_str:
+                lines.append(para_str)
+        elif tag_local == "tbl":
+            for row in elem.findall(".//w:tr", _DOCX_NS):
+                cells = [
+                    "".join(t.text for t in cell.findall(".//w:t", _DOCX_NS) if t.text).strip()
+                    for cell in row.findall(".//w:tc", _DOCX_NS)
+                ]
+                if any(cells):
+                    lines.append("| " + " | ".join(cells) + " |")
+    return lines
 
 
 def parse_docx_document(
@@ -491,61 +579,16 @@ def parse_docx_document(
     max_chars: int,
     overlap_chars: int,
     source_key: str | None = None,
+    doc_sha: str | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Parse an OpenXML .docx archive, extracting paragraphs, tables, and word/media/* figures."""
     doc_name = file_path.name
-    doc_sha = compute_sha256(file_path)
-    doc_slug = _make_doc_slug(file_path, source_key or doc_name, doc_sha)
-
-    figures: list[dict[str, Any]] = []
-    extracted_fig_paths: list[str] = []
-    lines: list[str] = []
+    resolved_sha = doc_sha or compute_sha256(file_path)
+    doc_slug = _make_doc_slug(file_path, source_key or doc_name, resolved_sha)
 
     with zipfile.ZipFile(file_path, "r") as zf:
-        media_root = media_dir.resolve()
-        for member in zf.namelist():
-            if member.startswith("word/media/") and not member.endswith("/"):
-                raw_ext = Path(member).suffix.lower()
-                ext = raw_ext if raw_ext in {".png", ".jpg", ".jpeg", ".webp", ".gif"} else ".png"
-                safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", Path(member).stem).strip("_") or "img"
-                fig_filename = f"fig_{doc_slug}_{safe_stem}{ext}"
-                out_fig = (media_root / fig_filename).resolve()
-                if not out_fig.is_relative_to(media_root):
-                    continue
-                out_fig.write_bytes(zf.read(member))
-                rel_fig = f"media/{fig_filename}"
-                extracted_fig_paths.append(rel_fig)
-                figures.append(
-                    {
-                        "id": f"fig_{doc_slug}_{safe_stem}",
-                        "label": f"Embedded Schematic ({doc_name})",
-                        "doc_name": doc_name,
-                        "page_number": 1,
-                        "media_path": rel_fig,
-                    }
-                )
-
-        xml_bytes = zf.read("word/document.xml")
-        root = ET.fromstring(xml_bytes)
-        ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
-
-        body = root.find("w:body", ns)
-        if body is not None:
-            for elem in body:
-                tag_local = elem.tag.split("}")[-1]
-                if tag_local == "p":
-                    texts = [t.text for t in elem.findall(".//w:t", ns) if t.text]
-                    para_str = "".join(texts).strip()
-                    if para_str:
-                        lines.append(para_str)
-                elif tag_local == "tbl":
-                    for row in elem.findall(".//w:tr", ns):
-                        cells = []
-                        for cell in row.findall(".//w:tc", ns):
-                            ctext = "".join(t.text for t in cell.findall(".//w:t", ns) if t.text).strip()
-                            cells.append(ctext)
-                        if any(cells):
-                            lines.append("| " + " | ".join(cells) + " |")
+        extracted_fig_paths, figures = _extract_docx_media(zf, media_dir, doc_slug, doc_name)
+        lines = _extract_docx_lines(zf.read("word/document.xml"))
 
     raw_text = "\n".join(lines)
     if not raw_text.strip():
@@ -557,41 +600,35 @@ def parse_docx_document(
         max_chars=max_chars,
         overlap_chars=overlap_chars,
     )
-
-    page_snap_name = f"page_{doc_slug}_p1.png"
-    bboxes = render_page_snapshot(doc_name, 1, blocks, media_dir / page_snap_name)
-    rel_page_snap = f"media/{page_snap_name}"
-
-    chunks: list[dict[str, Any]] = []
-    for blk_idx, blk in enumerate(blocks):
-        chunks.append(
-            {
-                "chunk_id": f"{doc_slug}_p1_c{blk_idx + 1}",
-                "doc_name": doc_name,
-                "doc_sha256": doc_sha,
-                "chapter": blk["chapter"],
-                "section": blk["section"],
-                "page_number": 1,
-                "bbox": bboxes[blk_idx] if blk_idx < len(bboxes) else [0.05, 0.15, 0.95, 0.45],
-                "text": blk["text"],
-                "extraction_method": "native_text",
-                "page_image_path": rel_page_snap,
-                "figure_paths": list(extracted_fig_paths),
-            }
-        )
-
+    chunks = _build_page_chunks(
+        blocks=blocks,
+        doc_name=doc_name,
+        doc_sha=resolved_sha,
+        doc_slug=doc_slug,
+        page_num=1,
+        media_dir=media_dir,
+        shared_figure_paths=extracted_fig_paths,
+    )
     return chunks, figures
+
+
+_DOC_PARSERS = {
+    ".pdf": parse_pdf_document,
+    ".md": parse_text_or_markdown_document,
+    ".txt": parse_text_or_markdown_document,
+    ".docx": parse_docx_document,
+}
 
 
 def _build_source_keys(candidate_files: list[Path], input_paths: list[Path]) -> list[tuple[str, Path]]:
     """Assign a unique, stable POSIX relative key to each candidate file."""
-    deduped: list[Path] = []
+    deduped: list[tuple[Path, Path]] = []
     seen_resolved: set[Path] = set()
     for fpath in candidate_files:
         resolved = fpath.resolve()
         if resolved not in seen_resolved:
             seen_resolved.add(resolved)
-            deduped.append(fpath)
+            deduped.append((resolved, fpath))
 
     base_dirs = [p.resolve() if p.is_dir() else p.resolve().parent for p in input_paths]
     common_root: Path | None = None
@@ -602,17 +639,37 @@ def _build_source_keys(candidate_files: list[Path], input_paths: list[Path]) -> 
             common_root = None
 
     keyed: list[tuple[str, Path]] = []
-    for fpath in deduped:
-        resolved = fpath.resolve()
+    for resolved, fpath in deduped:
+        key = resolved.as_posix()
         if common_root is not None:
             try:
                 key = resolved.relative_to(common_root).as_posix()
             except ValueError:
-                key = resolved.as_posix()
-        else:
-            key = resolved.as_posix()
+                pass
         keyed.append((key, fpath))
     return keyed
+
+
+def _collect_input_files(
+    input_paths: list[Path],
+) -> tuple[list[Path], list[str], Path | None]:
+    """Expand input files and directories into supported candidates and skipped paths."""
+    candidate_files: list[Path] = []
+    skipped_unsupported: list[str] = []
+
+    for path in input_paths:
+        if not path.exists():
+            return [], [], path
+        files = (child for child in sorted(path.rglob("*")) if child.is_file()) if path.is_dir() else (
+            (path,) if path.is_file() else ()
+        )
+        for item in files:
+            if item.suffix.lower() in SUPPORTED_EXTENSIONS:
+                candidate_files.append(item)
+            else:
+                skipped_unsupported.append(str(item))
+
+    return candidate_files, skipped_unsupported, None
 
 
 def ingest_documents(
@@ -625,68 +682,26 @@ def ingest_documents(
     force: bool = False,
 ) -> tuple[int, dict[str, Any]]:
     """Execute the end-to-end document ingestion and delta detection workflow."""
-    if kb_id is not None:
-        if not is_safe_id(kb_id):
-            err_payload = {
-                "status": "error",
-                "error_code": "INVALID_KB_ID",
-                "message": f"Invalid kb_id '{kb_id}': must match [A-Za-z0-9_-]{{1,128}}.",
-            }
-            LOGGER.error(err_payload["message"])
-            return 2, err_payload
-        resolved_kb_id = kb_id
-    else:
-        resolved_kb_id = slugify_kb_id(kb_name)
-
+    resolved_kb_id = kb_id if kb_id is not None else slugify_kb_id(kb_name)
     try:
         kb_dir = resolve_safe_kb_dir(store_dir, resolved_kb_id)
     except ValueError as exc:
-        err_payload = {
-            "status": "error",
-            "error_code": "INVALID_KB_ID",
-            "message": str(exc),
-        }
-        LOGGER.error(err_payload["message"])
-        return 2, err_payload
+        return error_response(2, "INVALID_KB_ID", str(exc), LOGGER)
 
-    # 1. Verify all input paths exist
-    candidate_files: list[Path] = []
-    skipped_unsupported: list[str] = []
-
-    for path in input_paths:
-        if not path.exists():
-            err_payload = {
-                "status": "error",
-                "error_code": "FILE_NOT_FOUND",
-                "message": f"Input path does not exist: {path}",
-            }
-            LOGGER.error(err_payload["message"])
-            return 2, err_payload
-
-        if path.is_dir():
-            for child in sorted(path.rglob("*")):
-                if child.is_file():
-                    if child.suffix.lower() in SUPPORTED_EXTENSIONS:
-                        candidate_files.append(child)
-                    else:
-                        skipped_unsupported.append(str(child))
-        elif path.is_file():
-            if path.suffix.lower() in SUPPORTED_EXTENSIONS:
-                candidate_files.append(path)
-            else:
-                skipped_unsupported.append(str(path))
+    candidate_files, skipped_unsupported, missing_path = _collect_input_files(input_paths)
+    if missing_path is not None:
+        return error_response(2, "FILE_NOT_FOUND", f"Input path does not exist: {missing_path}", LOGGER)
 
     if not candidate_files:
-        err_payload = {
-            "status": "error",
-            "error_code": "UNSUPPORTED_FORMAT",
-            "message": "No supported files (.pdf, .md, .txt, .docx) found in input paths.",
-            "skipped_files": skipped_unsupported,
-        }
-        LOGGER.error(err_payload["message"])
-        return 3, err_payload
+        return error_response(
+            3,
+            "UNSUPPORTED_FORMAT",
+            "No supported files (.pdf, .md, .txt, .docx) found in input paths.",
+            LOGGER,
+            skipped_files=skipped_unsupported,
+        )
 
-    # 2. Compute SHA-256 hashes keyed by unique relative source path for delta detection
+    # Compute SHA-256 hashes keyed by unique relative source path for delta detection
     candidate_hashes: dict[str, str] = {}
     corrupted_files: list[str] = []
     valid_files: list[tuple[str, Path, str]] = []
@@ -700,14 +715,13 @@ def ingest_documents(
         valid_files.append((source_key, fpath, file_sha))
 
     if not valid_files:
-        err_payload = {
-            "status": "error",
-            "error_code": "CORRUPTED_DOCUMENT",
-            "message": "All candidate documents were empty or corrupted.",
-            "corrupted_files": corrupted_files,
-        }
-        LOGGER.error(err_payload["message"])
-        return 4, err_payload
+        return error_response(
+            4,
+            "CORRUPTED_DOCUMENT",
+            "All candidate documents were empty or corrupted.",
+            LOGGER,
+            corrupted_files=corrupted_files,
+        )
 
     manifest = load_manifest(manifest_path)
     chunks_path = kb_dir / "chunks.json"
@@ -731,26 +745,21 @@ def ingest_documents(
             "file_hashes": candidate_hashes,
         }
 
-    # 3. Load chunking hyperparameters
-    max_chars = 900
-    overlap_chars = 120
-    resolved_cfg = resolve_project_file(config_path)
-    if resolved_cfg.exists():
-        try:
-            cfg = json.loads(resolved_cfg.read_text(encoding="utf-8-sig"))
-            c_cfg = cfg.get("chunking_strategy", {})
-            max_chars = int(c_cfg.get("max_chunk_chars", 900))
-            overlap_chars = int(c_cfg.get("chunk_overlap_chars", 120))
-        except Exception as exc:
-            LOGGER.warning("Could not read vector_index_config.json (%s); using defaults.", exc)
+    cfg = load_vector_config(config_path, LOGGER)
+    c_cfg = cfg.get("chunking_strategy", {})
+    try:
+        max_chars = int(c_cfg.get("max_chunk_chars", 900))
+        overlap_chars = int(c_cfg.get("chunk_overlap_chars", 120))
+    except (TypeError, ValueError) as exc:
+        LOGGER.warning("Could not parse chunking_strategy (%s); using defaults.", exc)
+        max_chars, overlap_chars = 900, 120
     if max_chars <= 0 or overlap_chars < 0:
-        err_payload = {
-            "status": "error",
-            "error_code": "INVALID_CONFIG",
-            "message": f"Invalid chunking config: max_chunk_chars={max_chars}, chunk_overlap_chars={overlap_chars}",
-        }
-        LOGGER.error(err_payload["message"])
-        return 2, err_payload
+        return error_response(
+            2,
+            "INVALID_CONFIG",
+            f"Invalid chunking config: max_chunk_chars={max_chars}, chunk_overlap_chars={overlap_chars}",
+            LOGGER,
+        )
 
     media_dir = kb_dir / "media"
     media_dir.mkdir(parents=True, exist_ok=True)
@@ -761,22 +770,16 @@ def ingest_documents(
     ingested_doc_names: list[str] = []
 
     for source_key, fpath, file_sha in valid_files:
-        suffix = fpath.suffix.lower()
+        parser_fn = _DOC_PARSERS[fpath.suffix.lower()]
         try:
-            if suffix == ".pdf":
-                f_chunks, f_figs = parse_pdf_document(
-                    fpath, media_dir, max_chars, overlap_chars, source_key=source_key
-                )
-            elif suffix in {".md", ".txt"}:
-                f_chunks, f_figs = parse_text_or_markdown_document(
-                    fpath, media_dir, max_chars, overlap_chars, source_key=source_key
-                )
-            elif suffix == ".docx":
-                f_chunks, f_figs = parse_docx_document(
-                    fpath, media_dir, max_chars, overlap_chars, source_key=source_key
-                )
-            else:
-                continue
+            f_chunks, f_figs = parser_fn(
+                fpath,
+                media_dir,
+                max_chars,
+                overlap_chars,
+                source_key=source_key,
+                doc_sha=file_sha,
+            )
             if not f_chunks:
                 raise ValueError("No text chunks extracted.")
             all_chunks.extend(f_chunks)
@@ -788,14 +791,13 @@ def ingest_documents(
             corrupted_files.append(f"{source_key} ({exc})")
 
     if not all_chunks:
-        err_payload = {
-            "status": "error",
-            "error_code": "CORRUPTED_DOCUMENT",
-            "message": "Failed to extract valid chunks from any input document.",
-            "corrupted_files": corrupted_files,
-        }
-        LOGGER.error(err_payload["message"])
-        return 4, err_payload
+        return error_response(
+            4,
+            "CORRUPTED_DOCUMENT",
+            "Failed to extract valid chunks from any input document.",
+            LOGGER,
+            corrupted_files=corrupted_files,
+        )
 
     # Save chunks and figure catalog atomically
     chunks_payload = {

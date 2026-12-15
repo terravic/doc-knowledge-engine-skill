@@ -17,8 +17,6 @@
       --accent-green: #22c55e;
       --accent-amber: #f59e0b;
       --accent-red: #ef4444;
-      --graph-text: #f8fafc;
-      --graph-edge: #475569;
       --font-mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
       --font-sans: Inter, system-ui, "Segoe UI", Roboto, sans-serif;
     }
@@ -34,8 +32,6 @@
       --accent-green: #16a34a;
       --accent-amber: #d97706;
       --accent-red: #dc2626;
-      --graph-text: #0f172a;
-      --graph-edge: #94a3b8;
     }
     * {
       box-sizing: border-box;
@@ -62,33 +58,6 @@
       display: flex;
       align-items: center;
       gap: 10px;
-    }
-    .theme-icon-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 34px;
-      height: 34px;
-      border-radius: 6px;
-      background-color: var(--bg-card);
-      border: 1px solid var(--border-color);
-      color: var(--text-primary);
-      cursor: pointer;
-      padding: 0;
-      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-    }
-    .theme-icon-btn:hover {
-      border-color: var(--accent-blue);
-      color: var(--accent-blue);
-    }
-    .theme-icon-btn svg {
-      width: 18px;
-      height: 18px;
-      stroke: currentColor;
-      fill: none;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
     }
     .brand-title {
       font-size: 1.25rem;
@@ -592,7 +561,7 @@
         </span>
         <span id="suggested-topic-chips"></span>
       </div>
-      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; padding: 6px 10px; background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 6px;">
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; padding: 6px 10px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 6px;">
         <span style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--accent-blue); font-weight: 600;">
           Grounded Synthesizer:
         </span>
@@ -948,12 +917,14 @@
         return raw.length <= 18 ? raw : raw.slice(0, 16).trim() + "...";
       }
 
+      const NODE_COLORS = {
+        COMPONENT: "#22c55e",
+        PARAMETER: "#f59e0b",
+        SPECIFICATION: "#a855f7",
+        WARNING: "#ef4444"
+      };
       function nodeColor(type) {
-        if (type === "COMPONENT") return "#22c55e";
-        if (type === "PARAMETER") return "#f59e0b";
-        if (type === "SPECIFICATION") return "#a855f7";
-        if (type === "WARNING") return "#ef4444";
-        return "#38bdf8";
+        return NODE_COLORS[type] || "#38bdf8";
       }
 
       let simNodes = [];
@@ -1018,49 +989,44 @@
         }
         fitGraphToView();
         updateInspector();
+        scheduleDraw();
+      }
+
+      function appendInspectorChip(text) {
+        const li = document.createElement("li");
+        li.className = "kg-rel-chip";
+        li.textContent = text;
+        inspectorRelsEl.appendChild(li);
       }
 
       function updateInspector() {
         inspectorRelsEl.innerHTML = "";
         if (selectedNode) {
           inspectorTitleEl.textContent = "[" + selectedNode.type + "] " + selectedNode.label;
-          const docInfo = selectedNode.doc_name
+          inspectorMetaEl.textContent = selectedNode.doc_name
             ? ("Source: " + selectedNode.doc_name + " (Page " + selectedNode.page_number + ") | Hop Distance: " + selectedNode.hop)
             : ("Hop Distance: " + selectedNode.hop);
-          inspectorMetaEl.textContent = docInfo;
 
           const incident = simEdges.filter(
             (e) => e.source.id === selectedNode.id || e.target.id === selectedNode.id
           );
           if (!incident.length) {
-            const li = document.createElement("li");
-            li.className = "kg-rel-chip";
-            li.textContent = "No direct edges in current view";
-            inspectorRelsEl.appendChild(li);
+            appendInspectorChip("No direct edges in current view");
           } else {
             incident.forEach((e) => {
-              const li = document.createElement("li");
-              li.className = "kg-rel-chip";
-              if (e.source.id === selectedNode.id) {
-                li.textContent = e.relation + " -> " + e.target.label;
-              } else {
-                li.textContent = e.source.label + " -> " + e.relation;
-              }
-              inspectorRelsEl.appendChild(li);
+              appendInspectorChip(
+                e.source.id === selectedNode.id
+                  ? (e.relation + " -> " + e.target.label)
+                  : (e.source.label + " -> " + e.relation)
+              );
             });
           }
         } else if (selectedEdge) {
           inspectorTitleEl.textContent = "Relationship Edge: " + selectedEdge.relation;
           inspectorMetaEl.textContent =
             "Source (" + selectedEdge.source.type + ") -> Target (" + selectedEdge.target.type + ")";
-          const li1 = document.createElement("li");
-          li1.className = "kg-rel-chip";
-          li1.textContent = "From: " + selectedEdge.source.label;
-          const li2 = document.createElement("li");
-          li2.className = "kg-rel-chip";
-          li2.textContent = "To: " + selectedEdge.target.label;
-          inspectorRelsEl.appendChild(li1);
-          inspectorRelsEl.appendChild(li2);
+          appendInspectorChip("From: " + selectedEdge.source.label);
+          appendInspectorChip("To: " + selectedEdge.target.label);
         } else {
           inspectorTitleEl.textContent = "Interactive Subgraph Inspector";
           inspectorMetaEl.textContent =
@@ -1228,12 +1194,17 @@
         ctx.scale(zoomScale, zoomScale);
 
         const focusNode = hoveredNode || selectedNode;
+        const connectedIds = focusNode ? new Set([focusNode.id]) : null;
 
         simEdges.forEach((e) => {
-          const isHighlighted =
-            e === selectedEdge ||
-            e === hoveredEdge ||
-            (focusNode && (e.source.id === focusNode.id || e.target.id === focusNode.id));
+          const touchesFocus = Boolean(
+            focusNode && (e.source.id === focusNode.id || e.target.id === focusNode.id)
+          );
+          if (touchesFocus && connectedIds) {
+            connectedIds.add(e.source.id);
+            connectedIds.add(e.target.id);
+          }
+          const isHighlighted = e === selectedEdge || e === hoveredEdge || touchesFocus;
 
           const s = e.source;
           const t = e.target;
@@ -1288,14 +1259,7 @@
 
         simNodes.forEach((n) => {
           const isSelected = n === selectedNode || n === hoveredNode;
-          const isConnected =
-            !focusNode ||
-            n.id === focusNode.id ||
-            simEdges.some(
-              (e) =>
-                (e.source.id === focusNode.id && e.target.id === n.id) ||
-                (e.target.id === focusNode.id && e.source.id === n.id)
-            );
+          const isConnected = !connectedIds || connectedIds.has(n.id);
 
           ctx.globalAlpha = isConnected ? 1.0 : 0.38;
 
@@ -1343,14 +1307,27 @@
         return String(rawText)
           .replace(/\s*\[Source:[^\]]+\]/gi, "")
           .replace(/\n*(?:Grounded\s+)?Knowledge\s+Graph(?:\s+Grounded)?\s+Relationships:[\s\S]*$/i, "")
-          .replace(/^Direct\s+Grounded\s+Answer\s*\([^)]*\):\s*\n?(?:Based\s+on\s+[^\n]+\n+)?/i, "")
           .trim();
+      }
+
+      const STATUS_CLASSES = {
+        "AWAITING UPLOAD": "status-idle",
+        "KB READY": "status-ready",
+        "ABSTAINED": "status-abstained",
+        "GROUNDED": "status-grounded"
+      };
+      function resolveGroundingDisplay(payload, isEmpty) {
+        let gStatus = payload.grounding_status;
+        if (!gStatus) {
+          gStatus = isEmpty ? "AWAITING UPLOAD" : (payload.abstained ? "ABSTAINED" : "GROUNDED");
+        }
+        const sClass = payload.status_class || STATUS_CLASSES[gStatus] || "status-grounded";
+        return { gStatus, sClass };
       }
 
       // Dynamic UI Hydration Function
       function applyDashboardPayload(payload) {
         if (!payload) return;
-        data = payload;
         activeKbId = payload.kb_id || activeKbId;
         activeKbName = payload.kb_name || activeKbName;
         citations = payload.citations || [];
@@ -1359,8 +1336,7 @@
         corpusTopics = payload.corpus_topics || [];
 
         const isEmpty = payload.dashboard_mode === "empty";
-        const gStatus = payload.grounding_status || (isEmpty ? "AWAITING UPLOAD" : (payload.abstained ? "ABSTAINED" : "GROUNDED"));
-        const sClass = payload.status_class || (isEmpty ? "status-idle" : (gStatus === "KB READY" ? "status-ready" : (payload.abstained ? "status-abstained" : "status-grounded")));
+        const { gStatus, sClass } = resolveGroundingDisplay(payload, isEmpty);
         const topScoreNum = typeof payload.top_score === "number" ? payload.top_score.toFixed(4) : "0.0000";
 
         document.title = "Document Knowledge Explorer - " + activeKbName;
@@ -1426,15 +1402,27 @@
         }
       }
 
+      let rafScheduled = false;
+      function animateFrame() {
+        rafScheduled = false;
+        const physicsActive = simAlpha >= 0.005 || Boolean(draggingNode);
+        if (physicsActive) {
+          stepPhysics();
+        }
+        drawGraph();
+        if (simAlpha >= 0.005 || draggingNode) {
+          scheduleDraw();
+        }
+      }
+      function scheduleDraw() {
+        if (rafScheduled) return;
+        rafScheduled = true;
+        requestAnimationFrame(animateFrame);
+      }
+
       // Initialize UI from initial embedded payload
       applyDashboardPayload(data);
-
-      function animateLoop() {
-        stepPhysics();
-        drawGraph();
-        requestAnimationFrame(animateLoop);
-      }
-      requestAnimationFrame(animateLoop);
+      scheduleDraw();
 
       // File Selection & Drag-and-Drop Handlers
       function handleFileSelected(file) {
@@ -1507,21 +1495,11 @@
       }
 
       function readFileAsArrayBuffer(file) {
-        return new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result);
-          reader.onerror = (e) => reject(e);
-          reader.readAsArrayBuffer(file);
-        });
+        return file.arrayBuffer();
       }
 
       function readFileAsTextFallback(file) {
-        return new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result || ""));
-          reader.onerror = () => resolve("");
-          reader.readAsText(file);
-        });
+        return file.text().catch(() => "");
       }
 
       async function decompressFlateBytes(uint8Slice) {
@@ -1564,6 +1542,7 @@
 
       let activePdfDocInstance = null;
       const renderedPageCache = new Map();
+      const MAX_RENDERED_PAGE_CACHE = 20;
 
       async function renderPdfPageSnapshotByNumber(pageNumber) {
         if (renderedPageCache.has(pageNumber)) {
@@ -1578,6 +1557,9 @@
             pCanvas.height = Math.max(460, Math.floor(vp.height));
             await page.render({ canvasContext: pCanvas.getContext("2d"), viewport: vp }).promise;
             const uri = pCanvas.toDataURL("image/png");
+            if (renderedPageCache.size >= MAX_RENDERED_PAGE_CACHE) {
+              renderedPageCache.delete(renderedPageCache.keys().next().value);
+            }
             renderedPageCache.set(pageNumber, uri);
             return uri;
           } catch (e) {}
@@ -1585,7 +1567,16 @@
         return "";
       }
 
-      function renderProcedureSchematicCardDataUri(docName, sectionTitle, pageNum, stepsList) {
+      async function ensureChunkPageImage(chunk) {
+        if (!chunk.page_image_uri) {
+          chunk.page_image_uri =
+            (await renderPdfPageSnapshotByNumber(chunk.page_number)) ||
+            renderFallbackPagePreviewDataUri(chunk.doc_name, chunk.section, chunk.text);
+        }
+        return chunk.page_image_uri;
+      }
+
+      function renderProcedureSchematicCardDataUri(sectionTitle, pageNum, stepsList) {
         const offCanvas = document.createElement("canvas");
         offCanvas.width = 680;
         offCanvas.height = 380;
@@ -1719,7 +1710,8 @@
 
         // Native Browser DecompressionStream("deflate") PDF Stream & ToUnicode CMap Extractor
         const bytes = new Uint8Array(buffer);
-        const latin1 = new TextDecoder("latin1").decode(bytes);
+        const latin1Decoder = new TextDecoder("latin1");
+        const latin1 = latin1Decoder.decode(bytes);
         const decompressedStreams = [];
         let cursor = 0;
         while (cursor < latin1.length && decompressedStreams.length < 400) {
@@ -1737,7 +1729,7 @@
             const slice = bytes.subarray(startByte, endByte);
             const inflated = await decompressFlateBytes(slice);
             if (inflated && inflated.length > 0) {
-              decompressedStreams.push(new TextDecoder("latin1").decode(inflated));
+              decompressedStreams.push(latin1Decoder.decode(inflated));
             }
           }
           cursor = eIdx + 9;
@@ -1970,6 +1962,10 @@
         return null;
       }
 
+      function matchesQueryItem(lowerText, qItem) {
+        return lowerText.includes(qItem.term) || lowerText.includes(qItem.stem) || lowerText.includes(qItem.prefix);
+      }
+
       function synthesizeGroundedAnswer(queryText, topCitations) {
         if (!topCitations || !topCitations.length) return "";
         const { expanded } = extractQueryTokensUniversal(queryText);
@@ -1988,7 +1984,7 @@
             const lLower = line.toLowerCase();
             let relevance = 0;
             expanded.forEach((qItem) => {
-              if (lLower.includes(qItem.term) || lLower.includes(qItem.stem) || lLower.includes(qItem.prefix)) {
+              if (matchesQueryItem(lLower, qItem)) {
                 relevance += 1.0;
               }
             });
@@ -2029,7 +2025,7 @@
         return out.join("\n");
       }
 
-      function buildQuerySubgraphFromCitations(queryText, topCitations, fallbackNodes, fallbackEdges) {
+      function buildQuerySubgraphFromCitations(topCitations, fallbackNodes, fallbackEdges) {
         const nodes = [];
         const edges = [];
         const seen = new Map();
@@ -2079,9 +2075,9 @@
 
       // Standalone In-Browser Fallback Builder (used when serve_dashboard.py backend is not running)
       async function runClientFallbackUploadAndBuild(file, customKbName) {
-        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
         setProgressState(22, "Working on it: Reading all pages and sections from '" + file.name + "'...", null);
-        await sleep(180);
+        await nextFrame();
 
         let pageRecords = [];
         if (file.name.toLowerCase().endsWith(".pdf")) {
@@ -2100,7 +2096,7 @@
         }
 
         setProgressState(62, "Working on it: Chunking all document pages and inducing Knowledge Graph...", null);
-        await sleep(180);
+        await nextFrame();
 
         const builtChunks = [];
         pageRecords.forEach((pr) => {
@@ -2131,12 +2127,19 @@
               const idx = builtChunks.length + 1;
               const y0 = Math.max(0.05, Math.min(0.82, yMin - 0.03));
               const y1 = Math.max(y0 + 0.14, Math.min(0.95, yMax + 0.04));
-              const x0 = activeTwoCol ? (activeCol === 1 ? 0.51 : 0.04) : 0.04;
-              const x1 = activeTwoCol ? (activeCol === 1 ? 0.96 : 0.49) : 0.96;
+              let x0 = 0.04;
+              let x1 = 0.96;
+              if (activeTwoCol) {
+                x0 = activeCol === 1 ? 0.51 : 0.04;
+                x1 = activeCol === 1 ? 0.96 : 0.49;
+              }
+              const secLower = currentHeading.toLowerCase();
               builtChunks.push({
                 chunk_id: "c" + String(idx).padStart(4, "0"),
                 doc_name: file.name,
                 section: currentHeading,
+                secLower: secLower,
+                searchLower: secLower + " " + textBlock.toLowerCase(),
                 page_number: pr.pageNumber,
                 text: textBlock,
                 is_toc: isPageToc || isTableOfContentsChunk(textBlock, currentHeading, pr.pageNumber),
@@ -2156,10 +2159,8 @@
             const lnCol = lnObj.col || 0;
             if (lnCol !== activeCol && bufLen >= 100) {
               flushChunk();
-              activeCol = lnCol;
-            } else {
-              activeCol = lnCol;
             }
+            activeCol = lnCol;
             activeTwoCol = Boolean(lnObj.isTwoCol);
 
             const looksLikeHeading =
@@ -2186,12 +2187,16 @@
         });
 
         if (!builtChunks.length) {
+          const fallbackText = "Uploaded document '" + file.name + "' (" + customKbName + ").";
+          const fallbackSec = "Section 1.1: Document Overview";
           builtChunks.push({
             chunk_id: "c0001",
             doc_name: file.name,
-            section: "Section 1.1: Document Overview",
+            section: fallbackSec,
+            secLower: fallbackSec.toLowerCase(),
+            searchLower: (fallbackSec + " " + fallbackText).toLowerCase(),
             page_number: 1,
-            text: "Uploaded document '" + file.name + "' (" + customKbName + ").",
+            text: fallbackText,
             is_toc: false,
             bbox: [0.06, 0.18, 0.94, 0.54],
             page_image_uri: renderFallbackPagePreviewDataUri(file.name, "Document Overview", file.name)
@@ -2200,11 +2205,7 @@
 
         // Pre-render the first non-ToC body chunk's page snapshot for initial preview
         const firstBodyChunk = builtChunks.find((c) => !c.is_toc && c.page_number > 1) || builtChunks[0];
-        if (!firstBodyChunk.page_image_uri) {
-          firstBodyChunk.page_image_uri =
-            (await renderPdfPageSnapshotByNumber(firstBodyChunk.page_number)) ||
-            renderFallbackPagePreviewDataUri(file.name, firstBodyChunk.section, firstBodyChunk.text);
-        }
+        await ensureChunkPageImage(firstBodyChunk);
 
         const entitySet = new Map();
         const bodyCorpus = builtChunks.filter((c) => !c.is_toc).slice(0, 80).map((c) => c.text).join(" ");
@@ -2247,17 +2248,16 @@
           edges.push({
             source: nodes[0].id,
             target: nodes[i].id,
-            relation: nodes[i].type === "SPECIFICATION" ? "SPECIFIES" : "PART_OF"
+            relation: "PART_OF"
           });
         }
 
         setProgressState(88, "Working on it: Indexing all " + builtChunks.length + " document chunks for grounded Q&A...", null);
-        await sleep(180);
+        await nextFrame();
 
         const kbSlug = customKbName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "uploaded_kb";
         const topics = nodes.map((n) => n.label).filter((l) => l.length >= 4).slice(0, 6);
         const initialSchematicUri = renderProcedureSchematicCardDataUri(
-          file.name,
           firstBodyChunk.section,
           firstBodyChunk.page_number,
           firstBodyChunk.text.split(/\r?\n/)
@@ -2361,6 +2361,7 @@
           }
 
           if (finalJob.status === "completed" && finalJob.dashboard_payload) {
+            inBrowserKbStore = null;
             applyDashboardPayload(finalJob.dashboard_payload);
             promptEditInputEl.focus();
             return;
@@ -2372,6 +2373,200 @@
           promptEditInputEl.focus();
         }
       });
+
+      function findTocTargetPages(allChunks, expanded, minMatches) {
+        const tocTargetPages = new Set();
+        allChunks.forEach((ch) => {
+          if (!ch.is_toc) return;
+          String(ch.text || "").split(/\r?\n/).forEach((line) => {
+            const lLower = line.toLowerCase();
+            let matchedInLine = 0;
+            expanded.forEach((item) => {
+              if (matchesQueryItem(lLower, item)) matchedInLine += 1;
+            });
+            if (matchedInLine < minMatches) return;
+            const pgMatch = line.match(/(?:\.{2,}|\s{2,})(\d{1,3})\s*$/);
+            if (!pgMatch) return;
+            const targetPg = parseInt(pgMatch[1], 10);
+            if (!isNaN(targetPg) && targetPg > 1) {
+              tocTargetPages.add(targetPg);
+              tocTargetPages.add(targetPg + 1);
+              tocTargetPages.add(targetPg + 2);
+            }
+          });
+        });
+        return tocTargetPages;
+      }
+
+      async function runClientFallbackQuery(queryText, kbStore) {
+        const { baseTokens, expanded } = extractQueryTokensUniversal(queryText);
+        const isProceduralQuery = /\b(?:how|steps|procedure|instructions|guide|way|process|method)\b/i.test(queryText);
+        const allChunks = kbStore.chunks;
+        const totalDocs = Math.max(1, allChunks.length);
+
+        const docFreqs = {};
+        expanded.forEach((qItem) => { docFreqs[qItem.sourceToken] = 0; });
+        allChunks.forEach((ch) => {
+          if (ch.is_toc) return;
+          const hay = ch.searchLower || (String(ch.section || "") + " " + String(ch.text || "")).toLowerCase();
+          expanded.forEach((qItem) => {
+            if (matchesQueryItem(hay, qItem)) {
+              docFreqs[qItem.sourceToken] += 1;
+            }
+          });
+        });
+
+        const inCorpusTokens = baseTokens.filter((tk) => (docFreqs[tk] || 0) > 0);
+        const tokenIdfWeights = {};
+        baseTokens.forEach((tk) => {
+          const df = docFreqs[tk] || 0;
+          if (df === 0 && inCorpusTokens.length >= 2) {
+            tokenIdfWeights[tk] = 0.20;
+          } else if (df === 0) {
+            tokenIdfWeights[tk] = 1.0;
+          } else {
+            tokenIdfWeights[tk] = Math.max(0.35, Math.log(1.0 + (totalDocs - df + 0.5) / (df + 0.5)));
+          }
+        });
+        const totalIdfWeight = Object.values(tokenIdfWeights).reduce((a, b) => a + b, 0) || 1.0;
+        const minTocMatches = Math.min(2, Math.max(1, inCorpusTokens.length));
+        const tocTargetPages = findTocTargetPages(allChunks, expanded, minTocMatches);
+        const hasBodyChunks = allChunks.some((c) => !c.is_toc);
+        const cooccurThreshold = Math.min(2, inCorpusTokens.length);
+
+        const scored = allChunks.map((ch) => {
+          const secLower = ch.secLower || String(ch.section || "").toLowerCase();
+          const lower = ch.searchLower || (secLower + " " + String(ch.text || "").toLowerCase());
+          let matchedIdfSum = 0;
+          let sectionHitBonus = 0;
+          const matchedInCorpus = new Set();
+
+          expanded.forEach((item) => {
+            if (!matchesQueryItem(lower, item)) return;
+            const w = tokenIdfWeights[item.sourceToken] || 0.5;
+            matchedIdfSum += w;
+            if ((docFreqs[item.sourceToken] || 0) > 0) {
+              matchedInCorpus.add(item.sourceToken);
+            }
+            if (matchesQueryItem(secLower, item)) {
+              sectionHitBonus += w * 0.45;
+            }
+          });
+
+          const bm25Overlap = matchedIdfSum / totalIdfWeight;
+          const inCorpusCoverage = inCorpusTokens.length
+            ? (matchedInCorpus.size / inCorpusTokens.length)
+            : bm25Overlap;
+
+          let sameSentenceCooccur = 0;
+          if (inCorpusTokens.length >= 2 && matchedInCorpus.size >= cooccurThreshold) {
+            reflowChunkLines(ch.text).forEach((sent) => {
+              const sLow = sent.toLowerCase();
+              let hitsInSent = 0;
+              expanded.forEach((item) => {
+                if ((docFreqs[item.sourceToken] || 0) > 0 && matchesQueryItem(sLow, item)) {
+                  hitsInSent += 1;
+                }
+              });
+              if (hitsInSent >= cooccurThreshold) sameSentenceCooccur += 1;
+            });
+          }
+
+          let rawScore = (bm25Overlap * 0.65) + (inCorpusCoverage * 0.45) + Math.min(0.45, sectionHitBonus * 0.25) + Math.min(0.55, sameSentenceCooccur * 0.22);
+
+          if (ch.is_toc && hasBodyChunks) {
+            rawScore *= 0.10;
+          } else {
+            if (tocTargetPages.has(ch.page_number) && inCorpusCoverage >= 0.5) {
+              rawScore += 0.35;
+            }
+            if (isProceduralQuery && inCorpusCoverage >= 0.5) {
+              const stepMatches = ch.text.match(/(?:^|\n)\s*(?:[1-9]\d?[\.\)]|Step\s+\d+|\([1-9a-z]\))\s+/gi) || [];
+              if (stepMatches.length >= 2) {
+                rawScore += 0.55 + Math.min(0.40, stepMatches.length * 0.08);
+              } else if (stepMatches.length === 1) {
+                rawScore += 0.20;
+              }
+            }
+          }
+          return { chunk: ch, score: rawScore, coverage: inCorpusCoverage };
+        }).sort((a, b) => b.score - a.score);
+
+        const best = scored[0];
+        const basePayload = {
+          dashboard_mode: "populated",
+          kb_id: kbStore.kb_id,
+          kb_name: kbStore.kb_name,
+          query_id: "q_" + Date.now().toString().slice(-6),
+          timestamp: new Date().toISOString(),
+          query: queryText,
+          corpus_topics: kbStore.topics,
+          chunk_count: kbStore.chunks.length,
+          node_count: kbStore.nodes.length,
+          edge_count: kbStore.edges.length
+        };
+
+        if (!best || inCorpusTokens.length === 0 || best.score < 0.22 || best.coverage < 0.40) {
+          applyDashboardPayload(Object.assign(basePayload, {
+            answer: MANDATORY_ABSTENTION_TEXT,
+            abstained: true,
+            grounding_status: "ABSTAINED",
+            status_class: "status-abstained",
+            top_score: best ? Math.min(0.45, Math.max(0.0, best.score)) : 0.0,
+            citations: [],
+            figures: [],
+            subgraph: { nodes: [], edges: [] }
+          }));
+          return;
+        }
+
+        const nonTocHits = scored.filter((s) => !s.chunk.is_toc && s.score >= 0.22);
+        const topCitations = (nonTocHits.length ? nonTocHits : scored.filter((s) => s.score >= 0.20))
+          .slice(0, 3)
+          .map((s) => s.chunk);
+
+        for (let i = 0; i < topCitations.length; i++) {
+          await ensureChunkPageImage(topCitations[i]);
+        }
+
+        const queryFigures = [];
+        topCitations.forEach((cit, idx) => {
+          const stepLines = reflowChunkLines(cit.text).filter((l) => l.trim().length > 8);
+          queryFigures.push({
+            figure_id: "qfig_diag_" + (idx + 1),
+            label: "Procedure & Control Schematic: " + cit.section + " (" + cit.doc_name + " p." + cit.page_number + ")",
+            doc_name: cit.doc_name,
+            page_number: cit.page_number,
+            image_uri: renderProcedureSchematicCardDataUri(cit.section, cit.page_number, stepLines)
+          });
+          if (cit.page_image_uri) {
+            queryFigures.push({
+              figure_id: "qfig_page_" + (idx + 1),
+              label: "Cited Manual Page Layout (" + cit.doc_name + ", Page " + cit.page_number + ")",
+              doc_name: cit.doc_name,
+              page_number: cit.page_number,
+              image_uri: cit.page_image_uri
+            });
+          }
+        });
+
+        const querySubgraph = buildQuerySubgraphFromCitations(topCitations, kbStore.nodes, kbStore.edges);
+        const llmSynthesized = await callBrowserLlmSynthesis(queryText, topCitations);
+        const synthesized = llmSynthesized || synthesizeGroundedAnswer(queryText, topCitations);
+        const displayScore = Math.min(0.98, Math.max(0.72, 0.55 + best.score * 0.22));
+
+        applyDashboardPayload(Object.assign(basePayload, {
+          answer: synthesized,
+          display_answer: synthesized,
+          abstained: false,
+          grounding_status: "GROUNDED",
+          status_class: "status-grounded",
+          top_score: displayScore,
+          citations: topCitations,
+          figures: queryFigures,
+          subgraph: querySubgraph
+        }));
+      }
 
       // Execute Grounded Prompt from Prompt Edit Box
       async function handleRunPrompt() {
@@ -2400,229 +2595,8 @@
           const queryPayload = await resp.json();
           applyDashboardPayload(queryPayload);
         } catch (err) {
-          // Universal Corpus-Intrinsic BM25 IDF + Co-Occurrence Proximity + Discourse Structure + LLM Synthesis
           if (inBrowserKbStore && inBrowserKbStore.chunks && inBrowserKbStore.chunks.length) {
-            const { baseTokens, expanded } = extractQueryTokensUniversal(queryText);
-            const isProceduralQuery = /\b(?:how|steps|procedure|instructions|guide|way|process|method)\b/i.test(queryText);
-            const allChunks = inBrowserKbStore.chunks;
-            const totalDocs = Math.max(1, allChunks.length);
-
-            // 1. Compute Corpus-Intrinsic Document Frequency (df) and BM25 IDF for each query token
-            const docFreqs = {};
-            expanded.forEach((qItem) => {
-              let df = 0;
-              allChunks.forEach((ch) => {
-                if (ch.is_toc) return;
-                const hay = (ch.section + " " + ch.text).toLowerCase();
-                if (hay.includes(qItem.term) || hay.includes(qItem.stem) || hay.includes(qItem.prefix)) {
-                  df += 1;
-                }
-              });
-              docFreqs[qItem.sourceToken] = df;
-            });
-
-            const inCorpusTokens = baseTokens.filter((tk) => (docFreqs[tk] || 0) > 0);
-            const tokenIdfWeights = {};
-            baseTokens.forEach((tk) => {
-              const df = docFreqs[tk] || 0;
-              if (df === 0 && inCorpusTokens.length >= 2) {
-                // Out-of-vocabulary conversational words do not dominate corpus IDF when domain nouns match
-                tokenIdfWeights[tk] = 0.20;
-              } else if (df === 0) {
-                tokenIdfWeights[tk] = 1.0;
-              } else {
-                tokenIdfWeights[tk] = Math.max(0.35, Math.log(1.0 + (totalDocs - df + 0.5) / (df + 0.5)));
-              }
-            });
-            const totalIdfWeight = Object.values(tokenIdfWeights).reduce((a, b) => a + b, 0) || 1.0;
-
-            // 2. Identify target page numbers from Table of Contents lines matching in-corpus query concepts
-            const tocTargetPages = new Set();
-            allChunks.forEach((ch) => {
-              if (ch.is_toc) {
-                String(ch.text || "").split(/\r?\n/).forEach((line) => {
-                  const lLower = line.toLowerCase();
-                  let matchedInLine = 0;
-                  expanded.forEach((item) => {
-                    if (lLower.includes(item.term) || lLower.includes(item.stem) || lLower.includes(item.prefix)) {
-                      matchedInLine += 1;
-                    }
-                  });
-                  if (matchedInLine >= Math.min(2, Math.max(1, inCorpusTokens.length))) {
-                    const pgMatch = line.match(/(?:\.{2,}|\s{2,})(\d{1,3})\s*$/);
-                    if (pgMatch) {
-                      const targetPg = parseInt(pgMatch[1], 10);
-                      if (!isNaN(targetPg) && targetPg > 1) {
-                        tocTargetPages.add(targetPg);
-                        tocTargetPages.add(targetPg + 1);
-                        tocTargetPages.add(targetPg + 2);
-                      }
-                    }
-                  }
-                });
-              }
-            });
-
-            const hasBodyChunks = allChunks.some((c) => !c.is_toc);
-
-            // 3. Score all chunks using Corpus BM25 IDF + Same-Sentence Co-Occurrence Proximity + Universal Step Discourse
-            const scored = allChunks.map((ch) => {
-              const secLower = String(ch.section || "").toLowerCase();
-              const txtLower = String(ch.text || "").toLowerCase();
-              const lower = secLower + " " + txtLower;
-              let matchedIdfSum = 0;
-              let sectionHitBonus = 0;
-              const matchedInCorpus = new Set();
-
-              expanded.forEach((item) => {
-                const w = tokenIdfWeights[item.sourceToken] || 0.5;
-                if (lower.includes(item.term) || lower.includes(item.stem) || lower.includes(item.prefix)) {
-                  matchedIdfSum += w;
-                  if ((docFreqs[item.sourceToken] || 0) > 0) {
-                    matchedInCorpus.add(item.sourceToken);
-                  }
-                  if (secLower.includes(item.term) || secLower.includes(item.stem) || secLower.includes(item.prefix)) {
-                    sectionHitBonus += w * 0.45;
-                  }
-                }
-              });
-
-              const bm25Overlap = matchedIdfSum / totalIdfWeight;
-              const inCorpusCoverage = inCorpusTokens.length
-                ? (matchedInCorpus.size / inCorpusTokens.length)
-                : bm25Overlap;
-
-              // Same-sentence co-occurrence proximity across any domain
-              let sameSentenceCooccur = 0;
-              if (inCorpusTokens.length >= 2) {
-                const sentences = reflowChunkLines(ch.text);
-                sentences.forEach((sent) => {
-                  const sLow = sent.toLowerCase();
-                  let hitsInSent = 0;
-                  expanded.forEach((item) => {
-                    if ((docFreqs[item.sourceToken] || 0) > 0 && (sLow.includes(item.term) || sLow.includes(item.stem) || sLow.includes(item.prefix))) {
-                      hitsInSent += 1;
-                    }
-                  });
-                  if (hitsInSent >= Math.min(2, inCorpusTokens.length)) {
-                    sameSentenceCooccur += 1;
-                  }
-                });
-              }
-
-              let rawScore = (bm25Overlap * 0.65) + (inCorpusCoverage * 0.45) + Math.min(0.45, sectionHitBonus * 0.25) + Math.min(0.55, sameSentenceCooccur * 0.22);
-
-              if (ch.is_toc && hasBodyChunks) {
-                rawScore *= 0.10;
-              } else {
-                if (tocTargetPages.has(ch.page_number) && inCorpusCoverage >= 0.5) {
-                  rawScore += 0.35;
-                }
-                // Universal enumeration / step discourse markers (1., 2., Step 1, (a), (b))
-                const stepMatches = ch.text.match(/(?:^|\n)\s*(?:[1-9]\d?[\.\)]|Step\s+\d+|\([1-9a-z]\))\s+/gi) || [];
-                if (isProceduralQuery && inCorpusCoverage >= 0.5) {
-                  if (stepMatches.length >= 2) {
-                    rawScore += 0.55 + Math.min(0.40, stepMatches.length * 0.08);
-                  } else if (stepMatches.length === 1) {
-                    rawScore += 0.20;
-                  }
-                }
-              }
-              return { chunk: ch, score: rawScore, coverage: inCorpusCoverage };
-            }).sort((a, b) => b.score - a.score);
-
-            const best = scored[0];
-            if (!best || inCorpusTokens.length === 0 || best.score < 0.22 || best.coverage < 0.40) {
-              applyDashboardPayload({
-                dashboard_mode: "populated",
-                kb_id: inBrowserKbStore.kb_id,
-                kb_name: inBrowserKbStore.kb_name,
-                query_id: "q_" + Date.now().toString().slice(-6),
-                timestamp: new Date().toISOString(),
-                query: queryText,
-                answer: MANDATORY_ABSTENTION_TEXT,
-                abstained: true,
-                grounding_status: "ABSTAINED",
-                status_class: "status-abstained",
-                top_score: best ? Math.min(0.45, Math.max(0.0, best.score)) : 0.0,
-                citations: [],
-                figures: [],
-                subgraph: { nodes: [], edges: [] },
-                corpus_topics: inBrowserKbStore.topics,
-                chunk_count: inBrowserKbStore.chunks.length,
-                node_count: inBrowserKbStore.nodes.length,
-                edge_count: inBrowserKbStore.edges.length
-              });
-            } else {
-              const nonTocHits = scored.filter((s) => !s.chunk.is_toc && s.score >= 0.22);
-              const topCitations = (nonTocHits.length ? nonTocHits : scored.filter((s) => s.score >= 0.20))
-                .slice(0, 3)
-                .map((s) => s.chunk);
-
-              // Render actual PDF page canvases on-demand for the matched answer pages
-              for (let i = 0; i < topCitations.length; i++) {
-                const cit = topCitations[i];
-                if (!cit.page_image_uri) {
-                  cit.page_image_uri =
-                    (await renderPdfPageSnapshotByNumber(cit.page_number)) ||
-                    renderFallbackPagePreviewDataUri(cit.doc_name, cit.section, cit.text);
-                }
-              }
-
-              // Build query-matched Schematics Carousel Figures from the actual cited answer pages
-              const queryFigures = [];
-              topCitations.forEach((cit, idx) => {
-                const stepLines = reflowChunkLines(cit.text).filter((l) => l.trim().length > 8);
-                queryFigures.push({
-                  figure_id: "qfig_diag_" + (idx + 1),
-                  label: "Procedure & Control Schematic: " + cit.section + " (" + cit.doc_name + " p." + cit.page_number + ")",
-                  doc_name: cit.doc_name,
-                  page_number: cit.page_number,
-                  image_uri: renderProcedureSchematicCardDataUri(cit.doc_name, cit.section, cit.page_number, stepLines)
-                });
-                if (cit.page_image_uri) {
-                  queryFigures.push({
-                    figure_id: "qfig_page_" + (idx + 1),
-                    label: "Cited Manual Page Layout (" + cit.doc_name + ", Page " + cit.page_number + ")",
-                    doc_name: cit.doc_name,
-                    page_number: cit.page_number,
-                    image_uri: cit.page_image_uri
-                  });
-                }
-              });
-
-              const querySubgraph = buildQuerySubgraphFromCitations(
-                queryText,
-                topCitations,
-                inBrowserKbStore.nodes,
-                inBrowserKbStore.edges
-              );
-              const llmSynthesized = await callBrowserLlmSynthesis(queryText, topCitations);
-              const synthesized = llmSynthesized || synthesizeGroundedAnswer(queryText, topCitations);
-              const displayScore = Math.min(0.98, Math.max(0.72, 0.55 + best.score * 0.22));
-
-              applyDashboardPayload({
-                dashboard_mode: "populated",
-                kb_id: inBrowserKbStore.kb_id,
-                kb_name: inBrowserKbStore.kb_name,
-                query_id: "q_" + Date.now().toString().slice(-6),
-                timestamp: new Date().toISOString(),
-                query: queryText,
-                answer: synthesized,
-                display_answer: synthesized,
-                abstained: false,
-                grounding_status: "GROUNDED",
-                status_class: "status-grounded",
-                top_score: displayScore,
-                citations: topCitations,
-                figures: queryFigures,
-                subgraph: querySubgraph,
-                corpus_topics: inBrowserKbStore.topics,
-                chunk_count: inBrowserKbStore.chunks.length,
-                node_count: inBrowserKbStore.nodes.length,
-                edge_count: inBrowserKbStore.edges.length
-              });
-            }
+            await runClientFallbackQuery(queryText, inBrowserKbStore);
           }
         } finally {
           btnSubmitPromptEl.disabled = false;
@@ -2649,6 +2623,14 @@
         };
       }
 
+      function zoomGraphAt(ax, ay, factor) {
+        const nextScale = Math.min(3.0, Math.max(0.35, zoomScale * factor));
+        panX = ax - ((ax - panX) / zoomScale) * nextScale;
+        panY = ay - ((ay - panY) / zoomScale) * nextScale;
+        zoomScale = nextScale;
+        scheduleDraw();
+      }
+
       canvas.addEventListener("mousedown", (evt) => {
         const sPos = getCanvasPos(evt);
         const wPos = screenToWorld(sPos.x, sPos.y);
@@ -2661,12 +2643,14 @@
           selectedEdge = null;
           simAlpha = 0.85;
           updateInspector();
+          scheduleDraw();
         } else {
           const hitEdge = findEdgeAt(wPos.x, wPos.y);
           if (hitEdge) {
             selectedEdge = hitEdge;
             selectedNode = null;
             updateInspector();
+            scheduleDraw();
           } else {
             isPanning = true;
             panStartX = sPos.x - panX;
@@ -2676,6 +2660,9 @@
       });
 
       window.addEventListener("mousemove", (evt) => {
+        if (!draggingNode && !isPanning && evt.target !== canvas) {
+          return;
+        }
         const sPos = getCanvasPos(evt);
         const wPos = screenToWorld(sPos.x, sPos.y);
 
@@ -2683,23 +2670,40 @@
           draggingNode.x = wPos.x;
           draggingNode.y = wPos.y;
           simAlpha = Math.max(simAlpha, 0.55);
+          scheduleDraw();
           return;
         }
         if (isPanning) {
           panX = sPos.x - panStartX;
           panY = sPos.y - panStartY;
+          scheduleDraw();
           return;
         }
 
-        hoveredNode = findNodeAt(wPos.x, wPos.y);
-        hoveredEdge = hoveredNode ? null : findEdgeAt(wPos.x, wPos.y);
-        canvas.style.cursor = hoveredNode || hoveredEdge ? "pointer" : "grab";
+        const nextNode = findNodeAt(wPos.x, wPos.y);
+        const nextEdge = nextNode ? null : findEdgeAt(wPos.x, wPos.y);
+        if (nextNode !== hoveredNode || nextEdge !== hoveredEdge) {
+          hoveredNode = nextNode;
+          hoveredEdge = nextEdge;
+          canvas.style.cursor = hoveredNode || hoveredEdge ? "pointer" : "grab";
+          scheduleDraw();
+        }
+      });
+
+      canvas.addEventListener("mouseleave", () => {
+        if (hoveredNode || hoveredEdge) {
+          hoveredNode = null;
+          hoveredEdge = null;
+          canvas.style.cursor = "grab";
+          scheduleDraw();
+        }
       });
 
       window.addEventListener("mouseup", () => {
         if (draggingNode) {
           draggingNode.pinned = false;
           draggingNode = null;
+          scheduleDraw();
         }
         isPanning = false;
       });
@@ -2707,30 +2711,16 @@
       canvas.addEventListener("wheel", (evt) => {
         evt.preventDefault();
         const sPos = getCanvasPos(evt);
-        const zoomFactor = evt.deltaY < 0 ? 1.15 : 0.87;
-        const nextScale = Math.min(3.0, Math.max(0.35, zoomScale * zoomFactor));
-        panX = sPos.x - ((sPos.x - panX) / zoomScale) * nextScale;
-        panY = sPos.y - ((sPos.y - panY) / zoomScale) * nextScale;
-        zoomScale = nextScale;
+        zoomGraphAt(sPos.x, sPos.y, evt.deltaY < 0 ? 1.15 : 0.87);
       }, { passive: false });
 
       // Toolbar Buttons: Zoom In (+), Zoom Out (-), Reset View
       document.getElementById("kg-zoom-in").addEventListener("click", () => {
-        const cx = canvas.width / 2;
-        const cy = canvas.height / 2;
-        const nextScale = Math.min(3.0, zoomScale * 1.25);
-        panX = cx - ((cx - panX) / zoomScale) * nextScale;
-        panY = cy - ((cy - panY) / zoomScale) * nextScale;
-        zoomScale = nextScale;
+        zoomGraphAt(canvas.width / 2, canvas.height / 2, 1.25);
       });
 
       document.getElementById("kg-zoom-out").addEventListener("click", () => {
-        const cx = canvas.width / 2;
-        const cy = canvas.height / 2;
-        const nextScale = Math.max(0.35, zoomScale * 0.8);
-        panX = cx - ((cx - panX) / zoomScale) * nextScale;
-        panY = cy - ((cy - panY) / zoomScale) * nextScale;
-        zoomScale = nextScale;
+        zoomGraphAt(canvas.width / 2, canvas.height / 2, 0.8);
       });
 
       document.getElementById("kg-reset-view").addEventListener("click", () => {
@@ -2739,6 +2729,7 @@
           stepPhysics();
         }
         fitGraphToView();
+        scheduleDraw();
       });
 
       if (themeBtn) {
@@ -2749,7 +2740,7 @@
             localStorage.setItem("local_doc_kb_theme", nextTheme);
           } catch (e) {}
           updateThemeIcons();
-          drawGraph();
+          scheduleDraw();
         });
       }
     })();

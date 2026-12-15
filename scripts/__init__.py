@@ -1,9 +1,14 @@
 """Localized Document Knowledge Base and Visual Q&A Skill (local-doc-kb)."""
 
-from pathlib import Path
+from __future__ import annotations
+
+import json
+import logging
 import os
+from pathlib import Path
 import re
 import tempfile
+from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_STORE_DIR = Path(os.environ.get("LOCAL_DOC_KB_STORE", "").strip() or ".kb_store")
@@ -72,3 +77,39 @@ def to_relative_path(path: Path | str) -> str:
             idx = p.parts.index(".kb_store")
             return Path(*p.parts[idx:]).as_posix()
         return p.name
+
+
+def error_response(
+    exit_code: int,
+    error_code: str,
+    message: str,
+    logger: logging.Logger | None = None,
+    **extra: Any,
+) -> tuple[int, dict[str, Any]]:
+    """Build a standard error payload, log it when a logger is provided, and pair with exit_code."""
+    payload: dict[str, Any] = {
+        "status": "error",
+        "error_code": error_code,
+        "message": message,
+        **extra,
+    }
+    if logger is not None:
+        logger.error(message)
+    return exit_code, payload
+
+
+def load_vector_config(
+    config_path: Path,
+    logger: logging.Logger | None = None,
+) -> dict[str, Any]:
+    """Load vector_index_config.json if present; return empty dict on missing or unreadable file."""
+    resolved = resolve_project_file(config_path)
+    try:
+        data = json.loads(resolved.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return {}
+    except Exception as exc:
+        if logger is not None:
+            logger.warning("Could not read %s (%s); using defaults.", resolved.name, exc)
+        return {}
+    return data if isinstance(data, dict) else {}

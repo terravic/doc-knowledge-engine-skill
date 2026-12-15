@@ -84,7 +84,7 @@ def _draw_schematic_png(title: str, subtitle: str, blocks: list[tuple[str, str]]
 def generate_pdf_manual(output_path: Path) -> None:
     """Create multi-page Model VX-900 field manual PDF with embedded diagrams."""
     c = pdf_canvas.Canvas(str(output_path), pagesize=letter)
-    width, height = letter
+    _, height = letter
 
     # Page 1
     c.setFont("Helvetica-Bold", 15)
