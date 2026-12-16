@@ -61,6 +61,15 @@ _TEMPLATE_PLACEHOLDERS = (
     "{{DASHBOARD_JSON_PAYLOAD}}",
 )
 _TEMPLATE_PLACEHOLDER_RE = re.compile("|".join(re.escape(k) for k in _TEMPLATE_PLACEHOLDERS))
+_SCRIPT_JSON_ESCAPE_TABLE = str.maketrans(
+    {
+        "&": "\\u0026",
+        "<": "\\u003c",
+        ">": "\\u003e",
+        "\u2028": "\\u2028",
+        "\u2029": "\\u2029",
+    }
+)
 
 _EMPTY_DASHBOARD_DEFAULTS: dict[str, Any] = {
     "dashboard_mode": "empty",
@@ -92,37 +101,43 @@ def _detect_image_mime(raw: bytes, suffix: str) -> str:
     return ""
 
 
-def _image_to_data_uri(image_path_str: str, store_dir: Path = DEFAULT_STORE_DIR, kb_id: str = "") -> str:
-    """Convert a KB-contained PNG/JPG/WEBP image into an inline base64 data URI."""
-    if not image_path_str or not is_safe_id(kb_id):
-        return ""
+def _resolve_media_root(store_dir: Path, kb_id: str) -> Path | None:
     try:
-        kb_dir = resolve_safe_kb_dir(store_dir, kb_id)
+        return (resolve_safe_kb_dir(store_dir, kb_id) / "media").resolve()
     except ValueError:
+        return None
+
+
+def _image_to_data_uri(
+    image_path_str: str,
+    store_dir: Path = DEFAULT_STORE_DIR,
+    kb_id: str = "",
+    _media_root: Path | None = None,
+) -> str:
+    """Convert a KB-contained PNG/JPG/WEBP image into an inline base64 data URI."""
+    if not image_path_str:
         return ""
-    media_root = (kb_dir / "media").resolve()
+    media_root = _media_root if _media_root is not None else _resolve_media_root(store_dir, kb_id)
+    if media_root is None:
+        return ""
     raw_path = Path(image_path_str)
     if ".." in raw_path.parts:
         return ""
-    if raw_path.is_absolute():
-        candidate = raw_path.resolve()
-    else:
-        candidate = (media_root / raw_path.name).resolve()
-    if not candidate.is_relative_to(media_root) or not candidate.is_file():
+    candidate = raw_path.resolve() if raw_path.is_absolute() else (media_root / raw_path.name).resolve()
+    if not candidate.is_relative_to(media_root):
         return ""
     suffix = candidate.suffix.lower()
     if suffix not in _ALLOWED_IMAGE_EXTS:
         return ""
     try:
         raw = candidate.read_bytes()
-        mime = _detect_image_mime(raw, suffix)
-        if not mime:
-            return ""
-        encoded = base64.b64encode(raw).decode("ascii")
-        return f"data:{mime};base64,{encoded}"
-    except Exception as exc:
-        LOGGER.warning("Could not encode image %s: %s", candidate, exc)
+    except OSError:
         return ""
+    mime = _detect_image_mime(raw, suffix)
+    if not mime:
+        return ""
+    encoded = base64.b64encode(raw).decode("ascii")
+    return f"data:{mime};base64,{encoded}"
 
 
 def _resolve_cached_image_uri(
@@ -131,14 +146,15 @@ def _resolve_cached_image_uri(
     store_dir: Path,
     kb_id: str,
     uri_cache: dict[str, str],
+    media_root: Path | None,
 ) -> str:
     if _is_safe_image_data_uri(existing_uri):
         return str(existing_uri)
-    if not raw_path:
+    if not raw_path or media_root is None:
         return ""
     cached = uri_cache.get(raw_path)
     if cached is None:
-        cached = _image_to_data_uri(raw_path, store_dir=store_dir, kb_id=kb_id)
+        cached = _image_to_data_uri(raw_path, store_dir=store_dir, kb_id=kb_id, _media_root=media_root)
         uri_cache[raw_path] = cached
     return cached
 
@@ -151,12 +167,13 @@ def enrich_citations(
 ) -> list[dict[str, Any]]:
     """Attach inline base64 page image URIs and normalized relative paths to citations."""
     cache = uri_cache if uri_cache is not None else {}
+    media_root = _resolve_media_root(store_dir, kb_id) if citations else None
     enriched: list[dict[str, Any]] = []
     for cit in citations:
         c_copy = dict(cit)
         raw_p = c_copy.get("page_image_path", "")
         c_copy["page_image_uri"] = _resolve_cached_image_uri(
-            raw_p, c_copy.get("page_image_uri"), store_dir, kb_id, cache
+            raw_p, c_copy.get("page_image_uri"), store_dir, kb_id, cache, media_root
         )
         c_copy["page_image_path"] = to_relative_path(raw_p) if raw_p else ""
         enriched.append(c_copy)
@@ -171,19 +188,20 @@ def enrich_figures(
 ) -> list[dict[str, Any]]:
     """Attach inline base64 figure image URIs and normalized relative paths to figures."""
     cache = uri_cache if uri_cache is not None else {}
+    media_root = _resolve_media_root(store_dir, kb_id) if figures else None
     enriched: list[dict[str, Any]] = []
     for fig in figures:
         f_copy = dict(fig)
         raw_f = f_copy.get("image_path") or f_copy.get("media_path", "")
         f_copy["image_uri"] = _resolve_cached_image_uri(
-            raw_f, f_copy.get("image_uri"), store_dir, kb_id, cache
+            raw_f, f_copy.get("image_uri"), store_dir, kb_id, cache, media_root
         )
         f_copy["image_path"] = to_relative_path(raw_f) if raw_f else ""
         enriched.append(f_copy)
     return enriched
 
 
-def _resolve_status_badge(is_empty: bool, raw_status: Any, abstained: bool) -> tuple[str, str]:
+def resolve_status_badge(is_empty: bool, raw_status: Any, abstained: bool) -> tuple[str, str]:
     if is_empty:
         return "AWAITING UPLOAD", "status-idle"
     if raw_status == "KB READY":
@@ -191,6 +209,17 @@ def _resolve_status_badge(is_empty: bool, raw_status: Any, abstained: bool) -> t
     if abstained:
         return "ABSTAINED", "status-abstained"
     return "GROUNDED", "status-grounded"
+
+
+def _write_kb_snapshot(store_dir: Path, kb_id: str, query_id: str, rendered: str) -> str | None:
+    kb_dir = resolve_safe_kb_dir(store_dir, kb_id)
+    if not kb_dir.exists():
+        return None
+    kb_snapshot_path = (kb_dir / f"dashboard_{query_id}.html").resolve()
+    if not kb_snapshot_path.is_relative_to(kb_dir):
+        return None
+    atomic_write_text(kb_snapshot_path, rendered, encoding="utf-8")
+    return to_relative_path(kb_snapshot_path)
 
 
 def render_dashboard(
@@ -227,7 +256,7 @@ def render_dashboard(
     answer_text = str(query_result.get("display_answer") or query_result.get("answer", default_answer))
 
     abstained = bool(query_result.get("abstained", False))
-    grounding_status, status_class = _resolve_status_badge(
+    grounding_status, status_class = resolve_status_badge(
         is_empty, query_result.get("grounding_status"), abstained
     )
     top_score = f"{float(query_result.get('top_score', 0.0)):.4f}"
@@ -264,14 +293,7 @@ def render_dashboard(
         "edge_count": int(query_result.get("edge_count", len(subgraph.get("edges", [])))),
     }
 
-    safe_json = (
-        json.dumps(dashboard_payload, indent=2)
-        .replace("&", "\\u0026")
-        .replace("<", "\\u003c")
-        .replace(">", "\\u003e")
-        .replace("\u2028", "\\u2028")
-        .replace("\u2029", "\\u2029")
-    )
+    safe_json = json.dumps(dashboard_payload, indent=2).translate(_SCRIPT_JSON_ESCAPE_TABLE)
     replacements = {
         "{{KB_NAME}}": html.escape(kb_name, quote=True),
         "{{KB_ID}}": html.escape(kb_id, quote=True),
@@ -287,15 +309,7 @@ def render_dashboard(
     rendered = _TEMPLATE_PLACEHOLDER_RE.sub(lambda m: replacements[m.group(0)], template_html)
 
     atomic_write_text(output_html_path, rendered, encoding="utf-8")
-
-    snapshot_rel: str | None = None
-    if not is_empty:
-        kb_dir = resolve_safe_kb_dir(store_dir, kb_id)
-        if kb_dir.exists():
-            kb_snapshot_path = (kb_dir / f"dashboard_{query_id}.html").resolve()
-            if kb_snapshot_path.is_relative_to(kb_dir):
-                atomic_write_text(kb_snapshot_path, rendered, encoding="utf-8")
-                snapshot_rel = to_relative_path(kb_snapshot_path)
+    snapshot_rel = None if is_empty else _write_kb_snapshot(store_dir, kb_id, query_id, rendered)
 
     summary = {
         "status": "dashboard_rendered",

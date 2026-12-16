@@ -28,14 +28,17 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from functools import lru_cache
 import hashlib
+import heapq
 import json
 import logging
-import math
 from pathlib import Path
 import re
 import sys
 from typing import Any
+
+import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -44,8 +47,10 @@ if str(PROJECT_ROOT) not in sys.path:
 from scripts import (
     DEFAULT_KG_SCHEMA_PATH,
     DEFAULT_STORE_DIR,
-    atomic_write_text,
+    JsonLoadError,
+    atomic_write_json,
     error_response,
+    load_json_object,
     resolve_project_file,
     resolve_safe_kb_dir,
     to_relative_path,
@@ -121,6 +126,15 @@ _HEADING_SPLIT_RE = re.compile(
 _TABLE_HEADER_LABELS = frozenset({
     "parameter name", "component", "item", "name", "property", "part", "step",
 })
+_PREP_RELATION_MAP = {
+    "to": "CONNECTS_TO",
+    "into": "CONNECTS_TO",
+    "onto": "CONNECTS_TO",
+    "against": "CONNECTS_TO",
+    "with": "USES",
+    "using": "USES",
+}
+_HAS_DIGIT_RE = re.compile(r"\d")
 
 # Pass 2 regexes & stopsets
 _WARNING_CONCEPT_WORDS = frozenset({
@@ -159,6 +173,7 @@ _XREF_FIG_RE = re.compile(
 )
 
 
+@lru_cache(maxsize=4096)
 def _slug(text: str) -> str:
     cleaned = _SLUG_RE.sub("_", text.strip().lower()).strip("_")[:64]
     if cleaned:
@@ -171,26 +186,98 @@ def _clean_np(raw_np: str) -> tuple[str, str]:
     # Split on sentence-ending punctuation first so we never cross sentence boundaries
     first_clause = _NP_CLAUSE_SPLIT_RE.split(raw_np.strip(), maxsplit=1)[0]
     tokens = _NP_TOKEN_RE.findall(first_clause.strip())
-    while tokens and (
-        tokens[0].lower() in _NON_ENTITY_WORDS
-        or tokens[0].isdigit()
-        or len(tokens[0]) < 2
-    ):
-        tokens.pop(0)
-    while tokens and (
-        tokens[-1].lower() in _NON_ENTITY_WORDS
-        or (len(tokens[-1]) == 1 and not tokens[-1].isalnum())
-    ):
-        tokens.pop()
-
     if not tokens:
         return "", ""
-    if any(t.lower() in _NP_CLAUSE_BREAKERS for t in tokens):
+    lowers = [t.lower() for t in tokens]
+    lo, hi = 0, len(tokens)
+    while lo < hi and (
+        lowers[lo] in _NON_ENTITY_WORDS
+        or tokens[lo].isdigit()
+        or len(tokens[lo]) < 2
+    ):
+        lo += 1
+    while lo < hi and (
+        lowers[hi - 1] in _NON_ENTITY_WORDS
+        or (len(tokens[hi - 1]) == 1 and not tokens[hi - 1].isalnum())
+    ):
+        hi -= 1
+
+    if lo >= hi:
+        return "", ""
+    sliced_lowers = lowers[lo:hi]
+    if any(lw in _NP_CLAUSE_BREAKERS for lw in sliced_lowers):
         return "", ""
 
-    norm = " ".join(t.lower() for t in tokens)
-    display = " ".join(tokens)
-    return norm, display
+    return " ".join(sliced_lowers), " ".join(tokens[lo:hi])
+
+
+def _extract_table_row_entities(chunk: dict[str, Any]) -> list[dict[str, Any]]:
+    """Extract structured Markdown table rows from a single chunk."""
+    rows: list[dict[str, Any]] = []
+    chunk_id = chunk["chunk_id"]
+    doc_name = chunk["doc_name"]
+    page_num = chunk.get("page_number", 1)
+    for line in chunk.get("text", "").splitlines():
+        sline = line.strip()
+        if not (sline.startswith("|") and sline.endswith("|")):
+            continue
+        cells = [c.strip().strip("`") for c in sline.strip("|").split("|")]
+        if len(cells) < 2 or all(set(c) <= {"-", ":"} for c in cells):
+            continue
+        first_col = cells[0]
+        if first_col.lower() in _TABLE_HEADER_LABELS:
+            continue
+        rows.append(
+            {
+                "chunk_id": chunk_id,
+                "doc_name": doc_name,
+                "page_number": page_num,
+                "entity_label": first_col,
+                "cells": cells,
+            }
+        )
+    return rows
+
+
+def _rank_salient_concepts(
+    phrase_scores: Counter[str],
+    phrase_display: dict[str, str],
+    phrase_types: dict[str, str],
+    doc_freq: Counter[str],
+) -> list[dict[str, Any]]:
+    """Compute vectorized C-Value salience scores across discovered phrases and return top 100."""
+    if not phrase_scores:
+        return []
+    keys = list(phrase_scores.keys())
+    base_scores = np.fromiter(phrase_scores.values(), dtype=np.float64, count=len(keys))
+    word_counts = np.fromiter((k.count(" ") + 1 for k in keys), dtype=np.float64, count=len(keys))
+    dfs = np.fromiter((doc_freq.get(k, 1) for k in keys), dtype=np.float64, count=len(keys))
+    starts_upper = np.fromiter((phrase_display[k][0].isupper() for k in keys), dtype=bool, count=len(keys))
+
+    keep = ~((word_counts == 1) & (~starts_upper) & (dfs < 2) & (base_scores < 3.5))
+    length_bonus = 1.0 + 0.25 * np.log2(1.0 + word_counts)
+    df_bonus = 1.0 + 0.35 * np.log1p(dfs)
+    final_scores = np.round(base_scores * length_bonus * df_bonus, 3)
+
+    passing_idx = np.flatnonzero(keep & (final_scores >= 2.1))
+    scored_concepts = [
+        (
+            float(final_scores[i]),
+            keys[i],
+            phrase_display[keys[i]],
+            phrase_types.get(keys[i], "COMPONENT"),
+        )
+        for i in passing_idx
+    ]
+    return [
+        {
+            "normalized": nk,
+            "label": disp,
+            "entity_type": etype,
+            "salience_score": sc,
+        }
+        for sc, nk, disp, etype in heapq.nlargest(100, scored_concepts)
+    ]
 
 
 def analyze_document_corpus(chunks: list[dict[str, Any]]) -> dict[str, Any]:
@@ -280,15 +367,13 @@ def analyze_document_corpus(chunks: list[dict[str, Any]]) -> dict[str, Any]:
             l_disp, r_disp = phrase_display[l_norm], phrase_display[r_norm]
             if prep == "of":
                 part_of_pairs.append((l_disp, r_disp, chunk_id))
-            elif prep in {"to", "into", "onto", "against"}:
-                relational_triples.append((l_disp, "CONNECTS_TO", r_disp, chunk_id))
-            elif prep in {"with", "using"}:
-                relational_triples.append((l_disp, "USES", r_disp, chunk_id))
+            elif (rel_type := _PREP_RELATION_MAP.get(prep)):
+                relational_triples.append((l_disp, rel_type, r_disp, chunk_id))
 
         # Pass 1E: Purpose clauses & procedures ("To <verb> <goal>, ...")
         for m_mp in _METHOD_PURPOSE_RE.finditer(text):
             norm, disp = _clean_np(m_mp.group(1).strip())
-            if norm and len(norm.split()) >= 2:
+            if norm and " " in norm:
                 phrase_types[norm] = "PROCEDURE_STEP"
                 register_candidate(disp, 3.8, "PROCEDURE_STEP")
                 discovered_methods.append(
@@ -303,68 +388,16 @@ def analyze_document_corpus(chunks: list[dict[str, Any]]) -> dict[str, Any]:
         # Pass 1F: Multi-word Title-Case & alphanumeric collocations
         for m_col in _COLLOCATION_RE.finditer(text):
             cand = m_col.group(1).strip()
-            norm = register_candidate(cand, 2.8 if any(ch.isdigit() for ch in cand) else 1.8, "COMPONENT")
+            norm = register_candidate(cand, 2.8 if _HAS_DIGIT_RE.search(cand) else 1.8, "COMPONENT")
             if norm:
                 seen_in_chunk.add(norm)
 
         # Pass 1G: Structured Markdown table rows
-        for line in text.splitlines():
-            sline = line.strip()
-            if not (sline.startswith("|") and sline.endswith("|")):
-                continue
-            cells = [c.strip().strip("`") for c in sline.strip("|").split("|")]
-            if len(cells) < 2 or all(set(c) <= {"-", ":"} for c in cells):
-                continue
-            first_col = cells[0]
-            if first_col.lower() in _TABLE_HEADER_LABELS:
-                continue
-            table_entities.append(
-                {
-                    "chunk_id": chunk_id,
-                    "doc_name": doc_name,
-                    "page_number": page_num,
-                    "entity_label": first_col,
-                    "cells": cells,
-                }
-            )
+        table_entities.extend(_extract_table_row_entities(chunk))
 
-        for nk in seen_in_chunk:
-            doc_freq[nk] += 1
+        doc_freq.update(seen_in_chunk)
 
-    # C-Value / salience ranking across discovered phrases
-    scored_concepts: list[tuple[float, str, str, str]] = []
-    for norm_key, base_score in phrase_scores.items():
-        words = norm_key.split()
-        if (
-            len(words) == 1
-            and not phrase_display[norm_key][0].isupper()
-            and doc_freq.get(norm_key, 1) < 2
-            and base_score < 3.5
-        ):
-            continue
-        length_bonus = 1.0 + 0.25 * math.log2(1 + len(words))
-        df_bonus = 1.0 + 0.35 * math.log(1 + doc_freq.get(norm_key, 1))
-        final_score = round(base_score * length_bonus * df_bonus, 3)
-        if final_score >= 2.1:
-            scored_concepts.append(
-                (
-                    final_score,
-                    norm_key,
-                    phrase_display[norm_key],
-                    phrase_types.get(norm_key, "COMPONENT"),
-                )
-            )
-
-    scored_concepts.sort(reverse=True)
-    top_concepts = [
-        {
-            "normalized": nk,
-            "label": disp,
-            "entity_type": etype,
-            "salience_score": sc,
-        }
-        for sc, nk, disp, etype in scored_concepts[:100]
-    ]
+    top_concepts = _rank_salient_concepts(phrase_scores, phrase_display, phrase_types, doc_freq)
 
     return {
         "document_count": len({c["doc_name"] for c in chunks}),
@@ -383,12 +416,18 @@ def export_corpus_digest(kb_id: str, store_dir: Path = DEFAULT_STORE_DIR) -> dic
     try:
         kb_dir = resolve_safe_kb_dir(store_dir, kb_id)
     except ValueError as exc:
-        return {"status": "error", "error_code": "INVALID_KB_ID", "message": str(exc)}
+        return error_response(2, "INVALID_KB_ID", str(exc))[1]
     chunks_path = kb_dir / "chunks.json"
     try:
-        chunks_payload = json.loads(chunks_path.read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        return {"status": "error", "error_code": "CHUNKS_NOT_FOUND", "message": f"Missing chunks.json in {kb_dir}"}
+        chunks_payload = load_json_object(
+            chunks_path,
+            "CHUNKS_NOT_FOUND",
+            f"Missing chunks.json in {kb_dir}",
+            "INVALID_CHUNKS",
+            f"Invalid chunks.json in {kb_dir}",
+        )
+    except JsonLoadError as exc:
+        return error_response(exc.exit_code, exc.error_code, exc.message)[1]
     chunks = chunks_payload.get("chunks", [])
     profile = analyze_document_corpus(chunks)
     digest = {
@@ -407,8 +446,7 @@ def export_corpus_digest(kb_id: str, store_dir: Path = DEFAULT_STORE_DIR) -> dic
         ],
         "auto_induced_concepts": profile["induced_domain_concepts"][:30],
     }
-    digest_path = kb_dir / "corpus_digest.json"
-    atomic_write_text(digest_path, json.dumps(digest, indent=2), encoding="utf-8")
+    atomic_write_json(kb_dir / "corpus_digest.json", digest)
     return digest
 
 
@@ -430,12 +468,60 @@ def _prepare_induced_concepts(
     return prepared
 
 
+class _GraphBuilder:
+    """In-memory deduplicating accumulator for Knowledge Graph nodes and directed edges."""
+
+    def __init__(self) -> None:
+        self.nodes_by_id: dict[str, dict[str, Any]] = {}
+        self._node_chunk_sets: dict[str, set[str]] = {}
+        self.edges: list[dict[str, Any]] = []
+        self._seen_edges: set[tuple[str, str, str]] = set()
+
+    def add_node(self, node_id: str, node_type: str, label: str, **props: Any) -> str:
+        if node_id not in self.nodes_by_id:
+            self.nodes_by_id[node_id] = {
+                "id": node_id,
+                "type": node_type,
+                "label": label,
+                "chunk_ids": [],
+                **props,
+            }
+            self._node_chunk_sets[node_id] = set()
+        chunk_id = props.get("chunk_id")
+        if chunk_id and chunk_id not in self._node_chunk_sets[node_id]:
+            self._node_chunk_sets[node_id].add(chunk_id)
+            self.nodes_by_id[node_id]["chunk_ids"].append(chunk_id)
+        return node_id
+
+    def add_edge(
+        self,
+        source: str,
+        target: str,
+        relation: str,
+        weight: float = 1.0,
+        chunk_id: str = "",
+    ) -> None:
+        if source == target:
+            return
+        key = (source, target, relation)
+        if key not in self._seen_edges:
+            self._seen_edges.add(key)
+            self.edges.append(
+                {
+                    "source": source,
+                    "target": target,
+                    "relation": relation,
+                    "weight": weight,
+                    "chunk_id": chunk_id,
+                }
+            )
+
+
 def _extract_chunk_entities_and_relations(
     chunk: dict[str, Any],
     sec_id: str,
     prepared_concepts: list[tuple[str, str, str, str]],
-    add_node_fn: Any,
-    add_edge_fn: Any,
+    graph: _GraphBuilder,
 ) -> None:
     """Pass 2 helper: Extract entities, methods, parameters, specs, and causal links from a chunk."""
     chunk_id = chunk["chunk_id"]
@@ -444,6 +530,7 @@ def _extract_chunk_entities_and_relations(
     sec_title = chunk.get("section", "Section 1.1")
     text = chunk.get("text", "")
     lower_text = text.lower()
+    chunk_meta = {"doc_name": doc_name, "page_number": page_num, "chunk_id": chunk_id}
 
     chunk_components: list[str] = []
 
@@ -452,38 +539,17 @@ def _extract_chunk_entities_and_relations(
         if norm_c not in lower_text:
             continue
         if node_type == "WARNING":
-            add_node_fn(
-                node_id,
-                "WARNING",
-                label_c,
-                severity="HIGH",
-                doc_name=doc_name,
-                page_number=page_num,
-                chunk_id=chunk_id,
-            )
-            add_edge_fn(sec_id, node_id, "TRIGGERS", weight=0.9, chunk_id=chunk_id)
+            graph.add_node(node_id, "WARNING", label_c, severity="HIGH", **chunk_meta)
+            graph.add_edge(sec_id, node_id, "TRIGGERS", weight=0.9, chunk_id=chunk_id)
         elif node_type == "PROCEDURE_STEP":
-            add_node_fn(
-                node_id,
-                "PROCEDURE_STEP",
-                label_c,
-                step_index=0,
-                doc_name=doc_name,
-                page_number=page_num,
-                chunk_id=chunk_id,
-            )
-            add_edge_fn(node_id, sec_id, "PART_OF", weight=0.85, chunk_id=chunk_id)
+            graph.add_node(node_id, "PROCEDURE_STEP", label_c, step_index=0, **chunk_meta)
+            graph.add_edge(node_id, sec_id, "PART_OF", weight=0.85, chunk_id=chunk_id)
         else:
-            add_node_fn(
-                node_id,
-                "COMPONENT",
-                label_c,
-                doc_name=doc_name,
-                page_number=page_num,
-                chunk_id=chunk_id,
-            )
-            add_edge_fn(node_id, sec_id, "PART_OF", weight=0.8, chunk_id=chunk_id)
+            graph.add_node(node_id, "COMPONENT", label_c, **chunk_meta)
+            graph.add_edge(node_id, sec_id, "PART_OF", weight=0.8, chunk_id=chunk_id)
             chunk_components.append(node_id)
+
+    anchor = chunk_components[0] if chunk_components else sec_id
 
     # 2. Parameters, controls, registers, and diagnostic/part codes
     for m_param in _PARAM_RE.finditer(text):
@@ -496,29 +562,13 @@ def _extract_chunk_entities_and_relations(
         ) or bool(_DTC_CODE_RE.match(raw_p))
         if is_fault:
             wid = f"warn_{_slug(raw_p)}"
-            add_node_fn(
-                wid,
-                "WARNING",
-                raw_p,
-                severity="HIGH",
-                doc_name=doc_name,
-                page_number=page_num,
-                chunk_id=chunk_id,
-            )
-            src = chunk_components[0] if chunk_components else sec_id
-            add_edge_fn(src, wid, "TRIGGERS", weight=0.9, chunk_id=chunk_id)
+            graph.add_node(wid, "WARNING", raw_p, severity="HIGH", **chunk_meta)
+            graph.add_edge(anchor, wid, "TRIGGERS", weight=0.9, chunk_id=chunk_id)
         else:
             disp_p = f"[{raw_p}]" if m_param.group(1) else raw_p
             pid = f"param_{_slug(raw_p)}"
-            add_node_fn(
-                pid,
-                "PARAMETER",
-                disp_p,
-                doc_name=doc_name,
-                page_number=page_num,
-                chunk_id=chunk_id,
-            )
-            add_edge_fn(pid, sec_id, "PART_OF", weight=0.8, chunk_id=chunk_id)
+            graph.add_node(pid, "PARAMETER", disp_p, **chunk_meta)
+            graph.add_edge(pid, sec_id, "PART_OF", weight=0.8, chunk_id=chunk_id)
 
     # 3. Quantitative & dimensional measurements
     for m_spec in _UNIVERSAL_MEASURE_RE.finditer(text):
@@ -528,18 +578,8 @@ def _extract_chunk_entities_and_relations(
             continue
         label = f"{val_str} {unit_str}"
         spec_id = f"spec_{_slug(label)}"
-        add_node_fn(
-            spec_id,
-            "SPECIFICATION",
-            label,
-            value=val_str,
-            unit=unit_str,
-            doc_name=doc_name,
-            page_number=page_num,
-            chunk_id=chunk_id,
-        )
-        anchor = chunk_components[0] if chunk_components else sec_id
-        add_edge_fn(anchor, spec_id, "SPECIFIES", weight=1.0, chunk_id=chunk_id)
+        graph.add_node(spec_id, "SPECIFICATION", label, value=val_str, unit=unit_str, **chunk_meta)
+        graph.add_edge(anchor, spec_id, "SPECIFIES", weight=1.0, chunk_id=chunk_id)
 
     # 4. Sequential procedure & assembly steps
     prev_step_id: str | None = None
@@ -547,22 +587,19 @@ def _extract_chunk_entities_and_relations(
     for m_step in _STEP_RE.finditer(text):
         step_num = m_step.group(1) or m_step.group(2)
         step_desc = m_step.group(3).strip()[:72]
-        label = f"Step {step_num}: {step_desc}"
         step_id = f"{doc_sec_prefix}_{step_num}"
-        add_node_fn(
+        graph.add_node(
             step_id,
             "PROCEDURE_STEP",
-            label,
+            f"Step {step_num}: {step_desc}",
             step_index=int(step_num),
-            doc_name=doc_name,
-            page_number=page_num,
-            chunk_id=chunk_id,
+            **chunk_meta,
         )
-        add_edge_fn(step_id, sec_id, "PART_OF", weight=0.85, chunk_id=chunk_id)
+        graph.add_edge(step_id, sec_id, "PART_OF", weight=0.85, chunk_id=chunk_id)
         for comp_id in chunk_components[:3]:
-            add_edge_fn(step_id, comp_id, "APPLIES_TO", weight=0.85, chunk_id=chunk_id)
+            graph.add_edge(step_id, comp_id, "APPLIES_TO", weight=0.85, chunk_id=chunk_id)
         if prev_step_id:
-            add_edge_fn(step_id, prev_step_id, "REQUIRES", weight=0.95, chunk_id=chunk_id)
+            graph.add_edge(step_id, prev_step_id, "REQUIRES", weight=0.95, chunk_id=chunk_id)
         prev_step_id = step_id
 
     # 5. Conditional rules & prohibitive/safety constraints
@@ -574,47 +611,176 @@ def _extract_chunk_entities_and_relations(
             condition_clause = (m_cond.group(1) or "").strip()
             consequence_clause = (m_cond.group(2) or "").strip()
         quoted = _QUOTED_CLAUSE_RE.search(consequence_clause)
-        if quoted:
-            effect_label = (quoted.group(1) or quoted.group(2)).strip()
-        else:
-            effect_label = consequence_clause[:58].strip()
+        effect_label = (quoted.group(1) or quoted.group(2)).strip() if quoted else consequence_clause[:58].strip()
 
         wid = f"warn_{_slug(effect_label)}"
-        add_node_fn(
+        graph.add_node(
             wid,
             "WARNING",
             effect_label,
             condition=condition_clause[:64],
             severity="HIGH",
-            doc_name=doc_name,
-            page_number=page_num,
-            chunk_id=chunk_id,
+            **chunk_meta,
         )
-        src = chunk_components[0] if chunk_components else sec_id
-        add_edge_fn(src, wid, "TRIGGERS", weight=0.9, chunk_id=chunk_id)
+        graph.add_edge(anchor, wid, "TRIGGERS", weight=0.9, chunk_id=chunk_id)
 
 
-def _load_json_object(
-    path: Path,
-    not_found_code: str,
-    not_found_msg: str,
-    invalid_code: str,
-    invalid_prefix: str,
-) -> tuple[dict[str, Any] | None, tuple[int, dict[str, Any]] | None]:
-    """Read and parse a JSON object file, returning standardized error tuples on failure."""
+def _add_structural_nodes(
+    graph: _GraphBuilder,
+    chunks: list[dict[str, Any]],
+    figures: list[dict[str, Any]],
+) -> tuple[list[str], dict[str, str], dict[str, str]]:
+    """Add FIGURE, DOCUMENT, and SECTION nodes and return per-chunk sec_ids and lookup maps."""
+    section_code_map: dict[str, str] = {}
+    figure_num_map: dict[str, str] = {}
+    figures_by_media_path: dict[str, list[str]] = {}
+
+    for idx, fig in enumerate(figures):
+        fig_id = fig.get("id", f"fig_{idx + 1}")
+        media_path = fig.get("media_path", "")
+        graph.add_node(
+            fig_id,
+            "FIGURE",
+            fig.get("label", fig_id),
+            doc_name=fig.get("doc_name", ""),
+            page_number=fig.get("page_number", 1),
+            media_path=media_path,
+        )
+        figure_num_map[str(idx + 1)] = fig_id
+        if media_path:
+            figures_by_media_path.setdefault(media_path, []).append(fig_id)
+
+    chunk_sec_ids: list[str] = []
+    for chunk in chunks:
+        doc_name = chunk["doc_name"]
+        doc_slug = _slug(doc_name)
+        doc_id = f"doc_{doc_slug}"
+        graph.add_node(
+            doc_id,
+            "DOCUMENT",
+            doc_name,
+            doc_name=doc_name,
+            sha256=chunk.get("doc_sha256", ""),
+        )
+
+        sec_title = chunk.get("section", "Section 1.1")
+        sec_id = f"sec_{doc_slug}_{_slug(sec_title)}"
+        chunk_sec_ids.append(sec_id)
+        graph.add_node(
+            sec_id,
+            "SECTION",
+            sec_title,
+            doc_name=doc_name,
+            page_number=chunk.get("page_number", 1),
+            chunk_id=chunk["chunk_id"],
+        )
+        graph.add_edge(sec_id, doc_id, "PART_OF", weight=0.75, chunk_id=chunk["chunk_id"])
+
+        m_sec = _SEC_NUM_RE.search(sec_title)
+        if m_sec:
+            section_code_map[f"{doc_name}:{m_sec.group(1)}"] = sec_id
+            section_code_map.setdefault(m_sec.group(1), sec_id)
+
+        for fpath in chunk.get("figure_paths", []):
+            for fig_id in figures_by_media_path.get(fpath, ()):
+                graph.add_edge(sec_id, fig_id, "DEPICTED_IN", weight=0.85, chunk_id=chunk["chunk_id"])
+
+    return chunk_sec_ids, section_code_map, figure_num_map
+
+
+def _merge_profile_relations(
+    graph: _GraphBuilder,
+    corpus_profile: dict[str, Any],
+    chunks: list[dict[str, Any]],
+) -> None:
+    """Materialize Pass 1 discovered methods, partitive links, prepositional triples, and table rows."""
+    for meth in corpus_profile.get("discovered_methods", []):
+        graph.add_node(
+            f"step_{_slug(meth['label'])}",
+            "PROCEDURE_STEP",
+            meth["label"],
+            step_index=0,
+            doc_name=meth["doc_name"],
+            page_number=meth["page_number"],
+            chunk_id=meth["chunk_id"],
+        )
+
+    chunk_meta = {
+        c["chunk_id"]: (c.get("doc_name", ""), int(c.get("page_number", 1)))
+        for c in chunks
+    }
+
+    for child_lbl, parent_lbl, cid in corpus_profile.get("part_of_pairs", []):
+        c_id, p_id = f"comp_{_slug(child_lbl)}", f"comp_{_slug(parent_lbl)}"
+        c_doc, c_page = chunk_meta.get(cid, ("", 1))
+        graph.add_node(c_id, "COMPONENT", child_lbl, doc_name=c_doc, page_number=c_page, chunk_id=cid)
+        graph.add_node(p_id, "COMPONENT", parent_lbl, doc_name=c_doc, page_number=c_page, chunk_id=cid)
+        graph.add_edge(c_id, p_id, "PART_OF", weight=0.9, chunk_id=cid)
+
+    for src_lbl, rel_type, dst_lbl, cid in corpus_profile.get("relational_triples", []):
+        s_id, d_id = f"comp_{_slug(src_lbl)}", f"comp_{_slug(dst_lbl)}"
+        c_doc, c_page = chunk_meta.get(cid, ("", 1))
+        graph.add_node(s_id, "COMPONENT", src_lbl, doc_name=c_doc, page_number=c_page, chunk_id=cid)
+        graph.add_node(d_id, "COMPONENT", dst_lbl, doc_name=c_doc, page_number=c_page, chunk_id=cid)
+        graph.add_edge(s_id, d_id, rel_type, weight=0.88, chunk_id=cid)
+
+    for trow in corpus_profile.get("table_row_entities", []):
+        t_label = trow["entity_label"]
+        t_cid, t_doc, t_page = trow["chunk_id"], trow["doc_name"], trow["page_number"]
+        comp_id = f"comp_{_slug(t_label)}"
+        graph.add_node(comp_id, "COMPONENT", t_label, doc_name=t_doc, page_number=t_page, chunk_id=t_cid)
+        for cell_val in trow["cells"][1:]:
+            if _HAS_DIGIT_RE.search(cell_val):
+                spec_id = f"spec_{_slug(cell_val)}"
+                graph.add_node(
+                    spec_id,
+                    "SPECIFICATION",
+                    cell_val,
+                    value=cell_val,
+                    unit="",
+                    doc_name=t_doc,
+                    page_number=t_page,
+                    chunk_id=t_cid,
+                )
+                graph.add_edge(comp_id, spec_id, "SPECIFIES", weight=1.0, chunk_id=t_cid)
+
+
+def _merge_agent_ontology(graph: _GraphBuilder, agent_ontology_path: Path) -> None:
+    """Load and merge optional Agent/LLM-extracted ontology JSON into graph, raising JsonLoadError on failure."""
+    agent_ont = load_json_object(
+        agent_ontology_path,
+        "AGENT_ONTOLOGY_NOT_FOUND",
+        f"Agent ontology file not found: {agent_ontology_path}",
+        "INVALID_AGENT_ONTOLOGY",
+        f"Failed to load agent ontology {agent_ontology_path}",
+    )
     try:
-        raw_text = path.read_text(encoding="utf-8-sig")
-    except FileNotFoundError:
-        return None, error_response(2, not_found_code, not_found_msg, LOGGER)
+        for anode in agent_ont.get("nodes", []):
+            if not isinstance(anode, dict) or not anode.get("id"):
+                raise ValueError("Each ontology node must be an object with a non-empty 'id'.")
+            graph.add_node(
+                anode["id"],
+                anode.get("type", "COMPONENT"),
+                anode.get("label", anode["id"]),
+                doc_name=anode.get("doc_name", ""),
+                page_number=anode.get("page_number", 1),
+                chunk_id=anode.get("chunk_id", ""),
+            )
+        for aedge in agent_ont.get("edges", []):
+            if not isinstance(aedge, dict) or not aedge.get("source") or not aedge.get("target"):
+                raise ValueError("Each ontology edge must be an object with 'source' and 'target'.")
+            graph.add_edge(
+                aedge["source"],
+                aedge["target"],
+                aedge.get("relation", "PART_OF"),
+                weight=float(aedge.get("weight", 1.0)),
+                chunk_id=aedge.get("chunk_id", ""),
+            )
     except Exception as exc:
-        return None, error_response(2, invalid_code, f"{invalid_prefix}: {exc}", LOGGER)
-    try:
-        parsed = json.loads(raw_text)
-        if not isinstance(parsed, dict):
-            raise ValueError("JSON root must be an object.")
-    except Exception as exc:
-        return None, error_response(2, invalid_code, f"{invalid_prefix}: {exc}", LOGGER)
-    return parsed, None
+        raise JsonLoadError(
+            "INVALID_AGENT_ONTOLOGY",
+            f"Failed to load agent ontology {agent_ontology_path}: {exc}",
+        ) from exc
 
 
 def build_knowledge_graph(
@@ -631,34 +797,30 @@ def build_knowledge_graph(
         return error_response(2, "INVALID_KB_ID", str(exc), LOGGER)
 
     resolved_schema = resolve_project_file(schema_path)
-    schema_data, schema_err = _load_json_object(
-        resolved_schema,
-        "KG_SCHEMA_NOT_FOUND",
-        f"KG schema file missing at {schema_path}",
-        "INVALID_KG_SCHEMA",
-        f"Invalid KG schema at {resolved_schema}",
-    )
-    if schema_err is not None:
-        return schema_err
-    assert schema_data is not None
-    if not isinstance(schema_data.get("node_types"), dict) or not isinstance(schema_data.get("edge_types"), dict):
-        return error_response(
-            2,
-            "INVALID_KG_SCHEMA",
-            f"Invalid KG schema at {resolved_schema}: Schema missing node_types or edge_types object.",
-            LOGGER,
-        )
-
     chunks_path = kb_dir / "chunks.json"
     try:
-        chunks_payload = json.loads(chunks_path.read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        return error_response(
-            2,
+        schema_data = load_json_object(
+            resolved_schema,
+            "KG_SCHEMA_NOT_FOUND",
+            f"KG schema file missing at {schema_path}",
+            "INVALID_KG_SCHEMA",
+            f"Invalid KG schema at {resolved_schema}",
+        )
+        if not isinstance(schema_data.get("node_types"), dict) or not isinstance(schema_data.get("edge_types"), dict):
+            raise JsonLoadError(
+                "INVALID_KG_SCHEMA",
+                f"Invalid KG schema at {resolved_schema}: Schema missing node_types or edge_types object.",
+            )
+        chunks_payload = load_json_object(
+            chunks_path,
             "CHUNKS_NOT_FOUND",
             f"Cannot build graph; chunks file missing at {chunks_path}",
-            LOGGER,
+            "INVALID_CHUNKS",
+            f"Invalid chunks.json at {chunks_path}",
         )
+    except JsonLoadError as exc:
+        return error_response(exc.exit_code, exc.error_code, exc.message, LOGGER)
+
     chunks: list[dict[str, Any]] = chunks_payload.get("chunks", [])
     figures: list[dict[str, Any]] = chunks_payload.get("figures", [])
 
@@ -666,16 +828,16 @@ def build_knowledge_graph(
     corpus_profile = analyze_document_corpus(chunks)
 
     if domain_profile_path is not None:
-        custom_profile, prof_err = _load_json_object(
-            domain_profile_path,
-            "DOMAIN_PROFILE_NOT_FOUND",
-            f"Domain profile file not found: {domain_profile_path}",
-            "INVALID_DOMAIN_PROFILE",
-            f"Failed to load domain profile {domain_profile_path}",
-        )
-        if prof_err is not None:
-            return prof_err
-        assert custom_profile is not None
+        try:
+            custom_profile = load_json_object(
+                domain_profile_path,
+                "DOMAIN_PROFILE_NOT_FOUND",
+                f"Domain profile file not found: {domain_profile_path}",
+                "INVALID_DOMAIN_PROFILE",
+                f"Failed to load domain profile {domain_profile_path}",
+            )
+        except JsonLoadError as exc:
+            return error_response(exc.exit_code, exc.error_code, exc.message, LOGGER)
         extra_concepts = custom_profile.get("induced_domain_concepts", [])
         if not isinstance(extra_concepts, list):
             return error_response(
@@ -687,184 +849,25 @@ def build_knowledge_graph(
         corpus_profile["induced_domain_concepts"].extend(extra_concepts)
 
     profile_out_path = kb_dir / "document_profile.json"
-    atomic_write_text(profile_out_path, json.dumps(corpus_profile, indent=2), encoding="utf-8")
+    atomic_write_json(profile_out_path, corpus_profile)
 
-    nodes_by_id: dict[str, dict[str, Any]] = {}
-    node_chunk_sets: dict[str, set[str]] = {}
-    edges: list[dict[str, Any]] = []
-    seen_edges: set[tuple[str, str, str]] = set()
-
-    def add_node(node_id: str, node_type: str, label: str, **props: Any) -> str:
-        if node_id not in nodes_by_id:
-            nodes_by_id[node_id] = {
-                "id": node_id,
-                "type": node_type,
-                "label": label,
-                "chunk_ids": [],
-                **props,
-            }
-            node_chunk_sets[node_id] = set()
-        chunk_id = props.get("chunk_id")
-        if chunk_id and chunk_id not in node_chunk_sets[node_id]:
-            node_chunk_sets[node_id].add(chunk_id)
-            nodes_by_id[node_id]["chunk_ids"].append(chunk_id)
-        return node_id
-
-    def add_edge(
-        source: str,
-        target: str,
-        relation: str,
-        weight: float = 1.0,
-        chunk_id: str = "",
-    ) -> None:
-        if source == target:
-            return
-        key = (source, target, relation)
-        if key not in seen_edges:
-            seen_edges.add(key)
-            edges.append(
-                {
-                    "source": source,
-                    "target": target,
-                    "relation": relation,
-                    "weight": weight,
-                    "chunk_id": chunk_id,
-                }
-            )
-
-    section_code_map: dict[str, str] = {}
-    figure_num_map: dict[str, str] = {}
-    figures_by_media_path: dict[str, list[str]] = {}
-
-    for idx, fig in enumerate(figures):
-        fig_id = fig.get("id", f"fig_{idx + 1}")
-        media_path = fig.get("media_path", "")
-        add_node(
-            fig_id,
-            "FIGURE",
-            fig.get("label", fig_id),
-            doc_name=fig.get("doc_name", ""),
-            page_number=fig.get("page_number", 1),
-            media_path=media_path,
-        )
-        figure_num_map[str(idx + 1)] = fig_id
-        if media_path:
-            figures_by_media_path.setdefault(media_path, []).append(fig_id)
-
-    for chunk in chunks:
-        doc_name = chunk["doc_name"]
-        doc_id = f"doc_{_slug(doc_name)}"
-        add_node(
-            doc_id,
-            "DOCUMENT",
-            doc_name,
-            doc_name=doc_name,
-            sha256=chunk.get("doc_sha256", ""),
-        )
-
-        sec_title = chunk.get("section", "Section 1.1")
-        sec_id = f"sec_{_slug(doc_name)}_{_slug(sec_title)}"
-        add_node(
-            sec_id,
-            "SECTION",
-            sec_title,
-            doc_name=doc_name,
-            page_number=chunk.get("page_number", 1),
-            chunk_id=chunk["chunk_id"],
-        )
-        add_edge(sec_id, doc_id, "PART_OF", weight=0.75, chunk_id=chunk["chunk_id"])
-
-        m_sec = _SEC_NUM_RE.search(sec_title)
-        if m_sec:
-            section_code_map[f"{doc_name}:{m_sec.group(1)}"] = sec_id
-            section_code_map.setdefault(m_sec.group(1), sec_id)
-
-        for fpath in chunk.get("figure_paths", []):
-            for fig_id in figures_by_media_path.get(fpath, ()):
-                add_edge(sec_id, fig_id, "DEPICTED_IN", weight=0.85, chunk_id=chunk["chunk_id"])
-
-    # Add discovered methods from syntactic purpose clauses ("To <perform method>:")
-    for meth in corpus_profile.get("discovered_methods", []):
-        m_id = f"step_{_slug(meth['label'])}"
-        add_node(
-            m_id,
-            "PROCEDURE_STEP",
-            meth["label"],
-            step_index=0,
-            doc_name=meth["doc_name"],
-            page_number=meth["page_number"],
-            chunk_id=meth["chunk_id"],
-        )
-
-    chunk_meta = {
-        c["chunk_id"]: (c.get("doc_name", ""), int(c.get("page_number", 1)))
-        for c in chunks
-    }
-
-    # Add partitive "<Child> of the <Parent>" hierarchy links discovered in Pass 1
-    for child_lbl, parent_lbl, cid in corpus_profile.get("part_of_pairs", []):
-        c_id = f"comp_{_slug(child_lbl)}"
-        p_id = f"comp_{_slug(parent_lbl)}"
-        c_doc, c_page = chunk_meta.get(cid, ("", 1))
-        add_node(c_id, "COMPONENT", child_lbl, doc_name=c_doc, page_number=c_page, chunk_id=cid)
-        add_node(p_id, "COMPONENT", parent_lbl, doc_name=c_doc, page_number=c_page, chunk_id=cid)
-        add_edge(c_id, p_id, "PART_OF", weight=0.9, chunk_id=cid)
-
-    # Add prepositional relational bridges ("<NP1> to/into/onto/with the <NP2>") discovered in Pass 1
-    for src_lbl, rel_type, dst_lbl, cid in corpus_profile.get("relational_triples", []):
-        s_id = f"comp_{_slug(src_lbl)}"
-        d_id = f"comp_{_slug(dst_lbl)}"
-        c_doc, c_page = chunk_meta.get(cid, ("", 1))
-        add_node(s_id, "COMPONENT", src_lbl, doc_name=c_doc, page_number=c_page, chunk_id=cid)
-        add_node(d_id, "COMPONENT", dst_lbl, doc_name=c_doc, page_number=c_page, chunk_id=cid)
-        add_edge(s_id, d_id, rel_type, weight=0.88, chunk_id=cid)
-
-    # Add structured table row entities and specifications
-    for trow in corpus_profile.get("table_row_entities", []):
-        t_label = trow["entity_label"]
-        t_cid = trow["chunk_id"]
-        t_doc = trow["doc_name"]
-        t_page = trow["page_number"]
-        comp_id = f"comp_{_slug(t_label)}"
-        add_node(
-            comp_id,
-            "COMPONENT",
-            t_label,
-            doc_name=t_doc,
-            page_number=t_page,
-            chunk_id=t_cid,
-        )
-        for cell_val in trow["cells"][1:]:
-            if any(ch.isdigit() for ch in cell_val):
-                spec_id = f"spec_{_slug(cell_val)}"
-                add_node(
-                    spec_id,
-                    "SPECIFICATION",
-                    cell_val,
-                    value=cell_val,
-                    unit="",
-                    doc_name=t_doc,
-                    page_number=t_page,
-                    chunk_id=t_cid,
-                )
-                add_edge(comp_id, spec_id, "SPECIFIES", weight=1.0, chunk_id=t_cid)
+    graph = _GraphBuilder()
+    chunk_sec_ids, section_code_map, figure_num_map = _add_structural_nodes(graph, chunks, figures)
+    _merge_profile_relations(graph, corpus_profile, chunks)
 
     induced_concepts = corpus_profile.get("induced_domain_concepts", [])
     prepared_concepts = _prepare_induced_concepts(induced_concepts)
 
-    for chunk in chunks:
+    for chunk, sec_id in zip(chunks, chunk_sec_ids):
         chunk_id = chunk["chunk_id"]
         doc_name = chunk["doc_name"]
-        sec_title = chunk.get("section", "Section 1.1")
-        sec_id = f"sec_{_slug(doc_name)}_{_slug(sec_title)}"
         text = chunk.get("text", "")
 
         _extract_chunk_entities_and_relations(
             chunk=chunk,
             sec_id=sec_id,
             prepared_concepts=prepared_concepts,
-            add_node_fn=add_node,
-            add_edge_fn=add_edge,
+            graph=graph,
         )
 
         for m_xref in _XREF_SEC_RE.finditer(text):
@@ -874,54 +877,18 @@ def build_knowledge_graph(
                 or section_code_map.get(target_sec_code)
             )
             if target_sec_id:
-                add_edge(sec_id, target_sec_id, "REFERENCES", weight=0.9, chunk_id=chunk_id)
+                graph.add_edge(sec_id, target_sec_id, "REFERENCES", weight=0.9, chunk_id=chunk_id)
 
         for m_fref in _XREF_FIG_RE.finditer(text):
             target_fig_id = figure_num_map.get(m_fref.group(1))
             if target_fig_id:
-                add_edge(sec_id, target_fig_id, "DEPICTED_IN", weight=0.9, chunk_id=chunk_id)
+                graph.add_edge(sec_id, target_fig_id, "DEPICTED_IN", weight=0.9, chunk_id=chunk_id)
 
-    # Merge optional Agent/LLM-extracted nodes and edges (--agent-ontology)
     if agent_ontology_path is not None:
-        agent_ont, ont_err = _load_json_object(
-            agent_ontology_path,
-            "AGENT_ONTOLOGY_NOT_FOUND",
-            f"Agent ontology file not found: {agent_ontology_path}",
-            "INVALID_AGENT_ONTOLOGY",
-            f"Failed to load agent ontology {agent_ontology_path}",
-        )
-        if ont_err is not None:
-            return ont_err
-        assert agent_ont is not None
         try:
-            for anode in agent_ont.get("nodes", []):
-                if not isinstance(anode, dict) or not anode.get("id"):
-                    raise ValueError("Each ontology node must be an object with a non-empty 'id'.")
-                add_node(
-                    anode["id"],
-                    anode.get("type", "COMPONENT"),
-                    anode.get("label", anode["id"]),
-                    doc_name=anode.get("doc_name", ""),
-                    page_number=anode.get("page_number", 1),
-                    chunk_id=anode.get("chunk_id", ""),
-                )
-            for aedge in agent_ont.get("edges", []):
-                if not isinstance(aedge, dict) or not aedge.get("source") or not aedge.get("target"):
-                    raise ValueError("Each ontology edge must be an object with 'source' and 'target'.")
-                add_edge(
-                    aedge["source"],
-                    aedge["target"],
-                    aedge.get("relation", "PART_OF"),
-                    weight=float(aedge.get("weight", 1.0)),
-                    chunk_id=aedge.get("chunk_id", ""),
-                )
-        except Exception as exc:
-            return error_response(
-                2,
-                "INVALID_AGENT_ONTOLOGY",
-                f"Failed to load agent ontology {agent_ontology_path}: {exc}",
-                LOGGER,
-            )
+            _merge_agent_ontology(graph, agent_ontology_path)
+        except JsonLoadError as exc:
+            return error_response(exc.exit_code, exc.error_code, exc.message, LOGGER)
 
     graph_payload = {
         "@context": "https://schema.org/",
@@ -935,12 +902,12 @@ def build_knowledge_graph(
             "top_induced_concepts": corpus_profile["induced_domain_concepts"][:20],
             "discovered_methods": corpus_profile["discovered_methods"][:15],
         },
-        "nodes": list(nodes_by_id.values()),
-        "links": edges,
+        "nodes": list(graph.nodes_by_id.values()),
+        "links": graph.edges,
     }
 
     kg_out_path = kb_dir / "knowledge_graph.json"
-    atomic_write_text(kg_out_path, json.dumps(graph_payload, indent=2), encoding="utf-8")
+    atomic_write_json(kg_out_path, graph_payload)
 
     summary = {
         "status": "graph_built",
@@ -949,16 +916,16 @@ def build_knowledge_graph(
         "profile_path": to_relative_path(profile_out_path),
         "induced_concept_count": len(induced_concepts),
         "discovered_method_count": len(corpus_profile.get("discovered_methods", [])),
-        "node_count": len(nodes_by_id),
-        "edge_count": len(edges),
+        "node_count": len(graph.nodes_by_id),
+        "edge_count": len(graph.edges),
     }
     LOGGER.info(
         "Understood corpus (%d concepts, %d methods) and built Knowledge Graph for KB '%s': %d nodes, %d edges.",
         len(induced_concepts),
         len(corpus_profile.get("discovered_methods", [])),
         kb_id,
-        len(nodes_by_id),
-        len(edges),
+        len(graph.nodes_by_id),
+        len(graph.edges),
     )
     return 0, summary
 

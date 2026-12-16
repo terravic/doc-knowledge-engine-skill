@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+from html.parser import HTMLParser
 from pathlib import Path
 import numpy as np
 from reportlab.pdfgen import canvas
@@ -397,8 +399,8 @@ def test_llm_client_scheme_validation_bool_parsing_and_loopback_proxy_bypass(
     from scripts.llm_client import (
         _call_local_ollama,
         _call_remote_chat_api,
-        _parse_bool,
         generate_grounded_llm_answer,
+        parse_bool,
     )
 
     with pytest.raises(ValueError):
@@ -406,11 +408,11 @@ def test_llm_client_scheme_validation_bool_parsing_and_loopback_proxy_bypass(
     with pytest.raises(ValueError):
         _call_local_ollama("hi", host="file:///etc/passwd")
 
-    assert _parse_bool("false") is False
-    assert _parse_bool("0") is False
-    assert _parse_bool("true") is True
+    assert parse_bool("false") is False
+    assert parse_bool("0") is False
+    assert parse_bool("true") is True
     with pytest.raises(ValueError):
-        _parse_bool("maybe")
+        parse_bool("maybe")
 
     # Start a local fake Ollama server and verify loopback bypasses a broken ambient HTTP_PROXY
     calls: list[str] = []
@@ -790,5 +792,115 @@ def test_determinism_and_outside_cwd_config_resolution(tmp_path: Path) -> None:
     assert info["cfg_exists"] is True
 
 
+@dataclass
+class _ParsedThemeButton:
+    attrs: dict[str, str | None]
+    svg_count: int = 0
+    text_parts: list[str] = field(default_factory=list)
 
+
+class _ThemeSelectorParser(HTMLParser):
+    """Extract #themeSelector attributes, buttons, SVG counts, and visible text."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.in_selector = False
+        self.selector_depth = 0
+        self.selector_attrs: dict[str, str | None] | None = None
+        self.current_button: _ParsedThemeButton | None = None
+        self.buttons: list[_ParsedThemeButton] = []
+        self.selector_text: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr_map = dict(attrs)
+        if not self.in_selector and tag == "div" and attr_map.get("id") == "themeSelector":
+            self.in_selector = True
+            self.selector_depth = 1
+            self.selector_attrs = attr_map
+            return
+        if not self.in_selector:
+            return
+        self.selector_depth += 1
+        if tag == "button":
+            self.current_button = _ParsedThemeButton(attr_map)
+        elif tag == "svg" and self.current_button is not None:
+            self.current_button.svg_count += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if not self.in_selector:
+            return
+        if tag == "button" and self.current_button is not None:
+            self.buttons.append(self.current_button)
+            self.current_button = None
+        self.selector_depth -= 1
+        if self.selector_depth <= 0:
+            self.in_selector = False
+
+    def handle_data(self, data: str) -> None:
+        if not self.in_selector:
+            return
+        stripped = data.strip()
+        if stripped:
+            self.selector_text.append(stripped)
+            if self.current_button is not None:
+                self.current_button.text_parts.append(stripped)
+
+
+def test_dashboard_icon_only_three_way_theme_selector(tmp_path: Path) -> None:
+    """Verify dashboard template, committed dashboard.html, and rendered HTML use an icon-only Light/Dark/System selector."""
+    import re
+    from scripts import PROJECT_ROOT
+    from scripts.render_dashboard import render_empty_dashboard
+
+    rendered_empty = tmp_path / "rendered_empty.html"
+    code, _ = render_empty_dashboard(output_html_path=rendered_empty, store_dir=tmp_path / ".kb_store")
+    assert code == 0
+
+    for html_path in (
+        PROJECT_ROOT / "assets" / "dashboard_template.html",
+        PROJECT_ROOT / "dashboard.html",
+        rendered_empty,
+    ):
+        html_text = html_path.read_text(encoding="utf-8")
+
+        # Legacy text toggle must be completely removed
+        assert "theme-toggle-btn" not in html_text
+        assert "theme-label-text" not in html_text
+        assert "[Theme:" not in html_text
+
+        # Anti-FOUC script in <head> and live prefers-color-scheme listener
+        head_match = re.search(r"<head>(.*?)</head>", html_text, re.DOTALL)
+        assert head_match is not None
+        head_html = head_match.group(1)
+        assert "<script>" in head_html
+        assert "local_doc_kb_theme" in head_html
+        assert "prefers-color-scheme: dark" in head_html
+        assert ':root[data-theme="light"]' in head_html
+        assert re.search(r'themeMediaQuery\.addEventListener\(\s*["\']change["\']', html_text) is not None
+
+        # Parse #themeSelector and assert 3 icon-only buttons with zero visible text
+        parser = _ThemeSelectorParser()
+        parser.feed(html_text)
+        assert parser.selector_attrs is not None, f"Missing #themeSelector in {html_path}"
+        assert parser.selector_text == [], f"Unexpected visible text in #themeSelector of {html_path}"
+        assert parser.selector_attrs.get("role") == "group"
+        assert parser.selector_attrs.get("aria-label") == "Color theme"
+        assert len(parser.buttons) == 3
+
+        expected = [
+            ("themeBtnLight", "light", "Light theme"),
+            ("themeBtnDark", "dark", "Dark theme"),
+            ("themeBtnSystem", "system", "System theme"),
+        ]
+        for btn, (btn_id, theme_val, label) in zip(parser.buttons, expected):
+            attrs = btn.attrs
+            assert attrs.get("id") == btn_id
+            assert attrs.get("type") == "button"
+            assert attrs.get("data-theme") == theme_val
+            assert attrs.get("title") == label
+            assert attrs.get("aria-label") == label
+            assert attrs.get("aria-pressed") == "false"
+            assert "onclick" not in attrs
+            assert btn.svg_count == 1
+            assert btn.text_parts == []
 

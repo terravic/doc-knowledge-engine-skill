@@ -4,6 +4,28 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Document Knowledge Explorer - {{KB_NAME}}</title>
+  <script>
+    (function() {
+      var mode = "system";
+      try {
+        var saved = localStorage.getItem("local_doc_kb_theme");
+        if (saved === "light" || saved === "dark" || saved === "system") {
+          mode = saved;
+        }
+      } catch (e) {}
+      var prefersDark = true;
+      try {
+        if (window.matchMedia) {
+          prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        }
+      } catch (e) {}
+      var effective = mode;
+      if (effective === "system") {
+        effective = prefersDark ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-theme", effective);
+    })();
+  </script>
   <style>
     :root {
       --bg-primary: #0f172a;
@@ -20,7 +42,7 @@
       --font-mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
       --font-sans: Inter, system-ui, "Segoe UI", Roboto, sans-serif;
     }
-    [data-theme="light"] {
+    :root[data-theme="light"] {
       --bg-primary: #f8fafc;
       --bg-secondary: #e2e8f0;
       --bg-card: #ffffff;
@@ -58,6 +80,51 @@
       display: flex;
       align-items: center;
       gap: 10px;
+    }
+    .theme-selector {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      background-color: var(--bg-inset);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+    }
+    .theme-selector-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      background-color: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .theme-selector-btn:hover {
+      color: var(--text-primary);
+      background-color: var(--bg-card);
+    }
+    .theme-selector-btn:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: 1px;
+    }
+    .theme-selector-btn[aria-pressed="true"] {
+      background-color: var(--accent-blue);
+      color: #0f172a;
+      border-color: var(--accent-blue);
+    }
+    :root[data-theme="light"] .theme-selector-btn[aria-pressed="true"] {
+      color: #ffffff;
+    }
+    .theme-selector-btn svg {
+      display: block;
+      width: 15px;
+      height: 15px;
+      pointer-events: none;
     }
     .brand-title {
       font-size: 1.25rem;
@@ -482,9 +549,25 @@
       <button id="btn-toggle-upload" class="btn" type="button" style="display: none;" title="Upload a different single document file">
         [Upload Document]
       </button>
-      <button id="theme-toggle-btn" class="btn" type="button" title="Toggle Light / Dark Theme" aria-label="Toggle Light / Dark Theme">
-        <span id="theme-label-text">[Theme: Light/Dark]</span>
-      </button>
+      <div id="themeSelector" class="theme-selector" role="group" aria-label="Color theme">
+        <button type="button" id="themeBtnLight" class="theme-selector-btn" data-theme="light" title="Light theme" aria-label="Light theme" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+          </svg>
+        </button>
+        <button type="button" id="themeBtnDark" class="theme-selector-btn" data-theme="dark" title="Dark theme" aria-label="Dark theme" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <button type="button" id="themeBtnSystem" class="theme-selector-btn" data-theme="system" title="System theme" aria-label="System theme" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+            <path d="M8 21h8M12 17v4"></path>
+          </svg>
+        </button>
+      </div>
       <span id="grounding-badge" class="status-badge {{STATUS_CLASS}}">{{GROUNDING_STATUS}}</span>
     </div>
   </header>
@@ -877,28 +960,74 @@
         });
       }
 
-      // Theme Toggle Logic
-      const themeBtn = document.getElementById("theme-toggle-btn");
-      const themeLabelEl = document.getElementById("theme-label-text");
+      // Theme Selector Logic (Light / Dark / System)
+      const THEME_STORAGE_KEY = "local_doc_kb_theme";
+      const VALID_THEME_MODES = new Set(["light", "dark", "system"]);
+      const themeMediaQuery = window.matchMedia
+        ? window.matchMedia("(prefers-color-scheme: dark)")
+        : null;
+      const themeButtons = Array.from(
+        document.querySelectorAll("#themeSelector .theme-selector-btn[data-theme]")
+      );
+      let currentThemeMode = "system";
+
+      function normalizeThemeMode(mode) {
+        return VALID_THEME_MODES.has(mode) ? mode : "system";
+      }
 
       function isLightTheme() {
         return document.documentElement.getAttribute("data-theme") === "light";
       }
 
-      function updateThemeIcons() {
-        const light = isLightTheme();
-        if (themeLabelEl) {
-          themeLabelEl.textContent = light ? "[Theme: Light]" : "[Theme: Dark]";
-        }
+      function resolveEffectiveTheme(mode) {
+        if (mode === "light" || mode === "dark") return mode;
+        const prefersDark = !themeMediaQuery || themeMediaQuery.matches;
+        return prefersDark ? "dark" : "light";
+      }
+
+      function persistThemeMode(mode) {
+        try {
+          localStorage.setItem(THEME_STORAGE_KEY, mode);
+        } catch (e) {}
+      }
+
+      function applyThemeMode(mode) {
+        const normalized = normalizeThemeMode(mode);
+        currentThemeMode = normalized;
+        document.documentElement.setAttribute("data-theme", resolveEffectiveTheme(normalized));
+        themeButtons.forEach((btn) => {
+          const isActive = btn.getAttribute("data-theme") === normalized;
+          btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+        });
+        return normalized;
       }
 
       try {
-        const savedTheme = localStorage.getItem("local_doc_kb_theme");
-        if (savedTheme === "light" || savedTheme === "dark") {
-          document.documentElement.setAttribute("data-theme", savedTheme);
-        }
+        currentThemeMode = normalizeThemeMode(localStorage.getItem(THEME_STORAGE_KEY));
       } catch (e) {}
-      updateThemeIcons();
+      applyThemeMode(currentThemeMode);
+
+      themeButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const normalized = applyThemeMode(btn.getAttribute("data-theme"));
+          persistThemeMode(normalized);
+          scheduleDraw();
+        });
+      });
+
+      if (themeMediaQuery) {
+        const handleSystemThemeChange = () => {
+          if (currentThemeMode === "system") {
+            applyThemeMode("system");
+            scheduleDraw();
+          }
+        };
+        if (typeof themeMediaQuery.addEventListener === "function") {
+          themeMediaQuery.addEventListener("change", handleSystemThemeChange);
+        } else if (typeof themeMediaQuery.addListener === "function") {
+          themeMediaQuery.addListener(handleSystemThemeChange);
+        }
+      }
 
       // Interactive Force-Directed Knowledge Graph Renderer with Physics, Drag, Zoom & Inspector
       const canvas = document.getElementById("kg-canvas");
@@ -1870,11 +1999,15 @@
           "does", "did", "to", "in", "on", "of", "is", "it", "by", "at", "or", "be",
           "as", "an", "if", "so", "my", "me", "we", "us", "you", "who", "why", "any"
         ]);
-        const baseTokens = String(rawQuery || "")
-          .toLowerCase()
-          .replace(/[^a-z0-9\s\-]/g, " ")
-          .split(/\s+/)
-          .filter((t) => t.length >= 2 && !stop.has(t));
+        const baseTokens = Array.from(
+          new Set(
+            String(rawQuery || "")
+              .toLowerCase()
+              .replace(/[^a-z0-9\s\-]/g, " ")
+              .split(/\s+/)
+              .filter((t) => t.length >= 2 && !stop.has(t))
+          )
+        );
 
         const expanded = [];
         baseTokens.forEach((tk) => {
@@ -1933,31 +2066,42 @@
           }
         } catch (e) {}
 
-        // Try Local Ollama server if running on localhost:11434
-        try {
-          const tagsResp = await fetch("http://127.0.0.1:11434/api/tags");
-          if (tagsResp.ok) {
-            const tagsData = await tagsResp.json();
-            const firstModel = ((tagsData.models || [])[0] || {}).name;
-            if (firstModel) {
-              const genResp = await fetch("http://127.0.0.1:11434/api/generate", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  model: firstModel,
-                  system: sysInstruction,
-                  prompt: promptBody,
-                  stream: false,
-                  options: { temperature: 0.1 }
-                })
-              });
-              if (genResp.ok) {
-                const genData = await genResp.json();
-                if (genData.response) return String(genData.response).trim();
+        // Try Local Ollama server if running on localhost:11434 (bounded probe with cooldown)
+        if (Date.now() >= (callBrowserLlmSynthesis._ollamaCooldownUntil || 0)) {
+          const probeCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+          const probeTimer = probeCtrl ? setTimeout(() => probeCtrl.abort(), 1200) : null;
+          try {
+            const tagsResp = await fetch(
+              "http://127.0.0.1:11434/api/tags",
+              probeCtrl ? { signal: probeCtrl.signal } : undefined
+            );
+            if (probeTimer) clearTimeout(probeTimer);
+            if (tagsResp.ok) {
+              const tagsData = await tagsResp.json();
+              const firstModel = ((tagsData.models || [])[0] || {}).name;
+              if (firstModel) {
+                const genResp = await fetch("http://127.0.0.1:11434/api/generate", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    model: firstModel,
+                    system: sysInstruction,
+                    prompt: promptBody,
+                    stream: false,
+                    options: { temperature: 0.1 }
+                  })
+                });
+                if (genResp.ok) {
+                  const genData = await genResp.json();
+                  if (genData.response) return String(genData.response).trim();
+                }
               }
             }
+          } catch (e) {
+            if (probeTimer) clearTimeout(probeTimer);
+            callBrowserLlmSynthesis._ollamaCooldownUntil = Date.now() + 30000;
           }
-        } catch (e) {}
+        }
 
         return null;
       }
@@ -2406,14 +2550,18 @@
 
         const docFreqs = {};
         expanded.forEach((qItem) => { docFreqs[qItem.sourceToken] = 0; });
-        allChunks.forEach((ch) => {
-          if (ch.is_toc) return;
+        const chunkHits = allChunks.map((ch) => {
           const hay = ch.searchLower || (String(ch.section || "") + " " + String(ch.text || "")).toLowerCase();
+          const matchedItems = [];
           expanded.forEach((qItem) => {
             if (matchesQueryItem(hay, qItem)) {
-              docFreqs[qItem.sourceToken] += 1;
+              matchedItems.push(qItem);
+              if (!ch.is_toc) {
+                docFreqs[qItem.sourceToken] += 1;
+              }
             }
           });
+          return matchedItems;
         });
 
         const inCorpusTokens = baseTokens.filter((tk) => (docFreqs[tk] || 0) > 0);
@@ -2434,15 +2582,13 @@
         const hasBodyChunks = allChunks.some((c) => !c.is_toc);
         const cooccurThreshold = Math.min(2, inCorpusTokens.length);
 
-        const scored = allChunks.map((ch) => {
+        const scored = allChunks.map((ch, idx) => {
           const secLower = ch.secLower || String(ch.section || "").toLowerCase();
-          const lower = ch.searchLower || (secLower + " " + String(ch.text || "").toLowerCase());
           let matchedIdfSum = 0;
           let sectionHitBonus = 0;
           const matchedInCorpus = new Set();
 
-          expanded.forEach((item) => {
-            if (!matchesQueryItem(lower, item)) return;
+          chunkHits[idx].forEach((item) => {
             const w = tokenIdfWeights[item.sourceToken] || 0.5;
             matchedIdfSum += w;
             if ((docFreqs[item.sourceToken] || 0) > 0) {
@@ -2731,18 +2877,6 @@
         fitGraphToView();
         scheduleDraw();
       });
-
-      if (themeBtn) {
-        themeBtn.addEventListener("click", () => {
-          const nextTheme = isLightTheme() ? "dark" : "light";
-          document.documentElement.setAttribute("data-theme", nextTheme);
-          try {
-            localStorage.setItem("local_doc_kb_theme", nextTheme);
-          } catch (e) {}
-          updateThemeIcons();
-          scheduleDraw();
-        });
-      }
     })();
   </script>
 </body>

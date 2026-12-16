@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
 import logging
 import os
@@ -20,6 +21,28 @@ DEFAULT_KG_SCHEMA_PATH = PROJECT_ROOT / "references/kg_schema.json"
 DEFAULT_DASHBOARD_TEMPLATE_PATH = PROJECT_ROOT / "assets/dashboard_template.html"
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_SLUG_SEP_RE = re.compile(r"[^a-zA-Z0-9]+")
+
+
+class JsonLoadError(Exception):
+    """Structured error raised when a required JSON object file is missing or invalid."""
+
+    def __init__(self, error_code: str, message: str, exit_code: int = 2) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+        self.message = message
+        self.exit_code = exit_code
+
+
+def utc_now_iso() -> str:
+    """Return the current UTC timestamp in ISO-8601 Z format."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def slugify_kb_id(name: str) -> str:
+    """Convert a human-readable Knowledge Base name into a filesystem-safe ID."""
+    cleaned = _SLUG_SEP_RE.sub("_", name.strip().lower()).strip("_")
+    return cleaned or "default_kb"
 
 
 def is_safe_id(value: str) -> bool:
@@ -65,13 +88,18 @@ def atomic_write_text(path: Path, content: str, encoding: str = "utf-8") -> None
         raise
 
 
+def atomic_write_json(path: Path, payload: Any, indent: int = 2) -> None:
+    """Serialize payload as UTF-8 JSON and write atomically."""
+    atomic_write_text(path, json.dumps(payload, indent=indent), encoding="utf-8")
+
+
 def to_relative_path(path: Path | str) -> str:
     """Convert a path to a POSIX path relative to the project root."""
     p = Path(path)
     if not p.is_absolute():
         return p.as_posix()
     try:
-        return p.resolve().relative_to(PROJECT_ROOT.resolve()).as_posix()
+        return p.resolve().relative_to(PROJECT_ROOT).as_posix()
     except ValueError:
         if ".kb_store" in p.parts:
             idx = p.parts.index(".kb_store")
@@ -98,18 +126,76 @@ def error_response(
     return exit_code, payload
 
 
+def read_json_or_empty(
+    path: Path,
+    logger: logging.Logger | None = None,
+) -> dict[str, Any]:
+    """Read a JSON object file if present; return empty dict on missing or unreadable file."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return {}
+    except Exception as exc:
+        if logger is not None:
+            logger.warning("Could not read %s (%s); using defaults.", path.name, exc)
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def load_json_object(
+    path: Path,
+    not_found_code: str,
+    not_found_msg: str,
+    invalid_code: str,
+    invalid_prefix: str,
+) -> dict[str, Any]:
+    """Read and parse a required JSON object file, raising JsonLoadError on failure."""
+    try:
+        raw_text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError as exc:
+        raise JsonLoadError(not_found_code, not_found_msg) from exc
+    except Exception as exc:
+        raise JsonLoadError(invalid_code, f"{invalid_prefix}: {exc}") from exc
+    try:
+        parsed = json.loads(raw_text)
+        if not isinstance(parsed, dict):
+            raise ValueError("JSON root must be an object.")
+    except Exception as exc:
+        raise JsonLoadError(invalid_code, f"{invalid_prefix}: {exc}") from exc
+    return parsed
+
+
 def load_vector_config(
     config_path: Path,
     logger: logging.Logger | None = None,
 ) -> dict[str, Any]:
     """Load vector_index_config.json if present; return empty dict on missing or unreadable file."""
-    resolved = resolve_project_file(config_path)
+    return read_json_or_empty(resolve_project_file(config_path), logger=logger)
+
+
+def load_manifest(
+    manifest_path: Path,
+    logger: logging.Logger | None = None,
+) -> dict[str, Any]:
+    """Load storage_manifest.json or return an initialized default structure."""
     try:
-        data = json.loads(resolved.read_text(encoding="utf-8-sig"))
+        data = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+        if isinstance(data, dict) and "knowledge_bases" in data:
+            return data
     except FileNotFoundError:
-        return {}
-    except Exception as exc:
+        pass
+    except (json.JSONDecodeError, OSError) as exc:
         if logger is not None:
-            logger.warning("Could not read %s (%s); using defaults.", resolved.name, exc)
-        return {}
-    return data if isinstance(data, dict) else {}
+            logger.warning("Failed to parse manifest %s (%s); reinitializing.", manifest_path, exc)
+    return {
+        "schema_version": "1.0.0",
+        "updated_at": utc_now_iso(),
+        "default_kb_id": None,
+        "knowledge_bases": {},
+    }
+
+
+def save_manifest(manifest_path: Path, manifest: dict[str, Any]) -> None:
+    """Persist storage_manifest.json atomically."""
+    manifest["updated_at"] = utc_now_iso()
+    atomic_write_json(manifest_path, manifest)

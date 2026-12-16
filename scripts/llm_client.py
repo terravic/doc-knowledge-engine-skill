@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import re
+import time
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -22,8 +23,10 @@ from typing import Any
 LOGGER = logging.getLogger("llm_client")
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
-_LOOPBACK_HOSTS = LOOPBACK_HOSTS
 _LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+_OLLAMA_MODEL_CACHE_TTL_SEC = 30.0
+_OLLAMA_MODEL_CACHE_MAX = 8
+_ollama_model_cache: dict[str, tuple[float, str]] = {}
 
 MANDATORY_ABSTENTION_MESSAGE = (
     "I cannot answer this question based on the provided document(s)."
@@ -65,9 +68,6 @@ def parse_bool(value: Any, default: bool = True) -> bool:
     return bool(value)
 
 
-_parse_bool = parse_bool
-
-
 def _open_http(req_or_url: urllib.request.Request | str, timeout: float):
     """Open an http/https URL, bypassing ambient proxies for loopback addresses."""
     raw_url = req_or_url.full_url if isinstance(req_or_url, urllib.request.Request) else req_or_url
@@ -76,7 +76,7 @@ def _open_http(req_or_url: urllib.request.Request | str, timeout: float):
         return _LOOPBACK_OPENER.open(req_or_url, timeout=timeout)
     return urllib.request.urlopen(req_or_url, timeout=timeout)
 
-GROUNDED_SYSTEM_PROMPT = """You are a Grounded Document Intelligence Assistant.
+GROUNDED_SYSTEM_PROMPT = f"""You are a Grounded Document Intelligence Assistant.
 Your task is to answer the user's question clearly, concisely, and directly using ONLY the provided document excerpts.
 
 Rules:
@@ -84,7 +84,7 @@ Rules:
 2. If the excerpts describe a procedure or "how-to" operation, present a clear, numbered step-by-step guide using the exact controls, indicators, and settings stated in the document.
 3. Keep your tone helpful, natural, and direct. Mention the primary section and page naturally once (for example: "According to Section 'Entering into Memory' (Page 42), follow these steps:"), and NEVER attach repetitive "[Source: ...]" brackets to every line.
 4. Only if the provided excerpts contain no relevant information to answer the user's question, respond with the exact phrase:
-I cannot answer this question based on the provided document(s)."""
+{MANDATORY_ABSTENTION_MESSAGE}"""
 
 
 def _call_remote_chat_api(
@@ -118,18 +118,27 @@ def _call_remote_chat_api(
     try:
         with _open_http(req, timeout=timeout_sec) as resp:
             body = json.loads(resp.read().decode("utf-8"))
-            choices = body.get("choices", [])
-            if choices:
-                text = choices[0].get("message", {}).get("content", "")
-                if text and text.strip():
-                    return text.strip()
     except Exception as exc:
         LOGGER.warning("Remote chat endpoint call failed: %s", exc)
-    return None
+        return None
+    if not isinstance(body, dict):
+        return None
+    choices = body.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return None
+    message = choices[0].get("message")
+    if not isinstance(message, dict):
+        return None
+    cleaned = str(message.get("content") or "").strip()
+    return cleaned or None
 
 
 def _discover_ollama_model(base: str) -> str | None:
     """Query a local Ollama server's /api/tags endpoint for its first installed model."""
+    now = time.monotonic()
+    cached = _ollama_model_cache.get(base)
+    if cached is not None and (now - cached[0]) < _OLLAMA_MODEL_CACHE_TTL_SEC:
+        return cached[1]
     try:
         with _open_http(f"{base}/api/tags", timeout=1.5) as resp:
             tags_data = json.loads(resp.read().decode("utf-8"))
@@ -138,6 +147,9 @@ def _discover_ollama_model(base: str) -> str | None:
     for entry in tags_data.get("models", []):
         name = entry.get("name", "")
         if name:
+            if len(_ollama_model_cache) >= _OLLAMA_MODEL_CACHE_MAX:
+                _ollama_model_cache.pop(next(iter(_ollama_model_cache)))
+            _ollama_model_cache[base] = (now, name)
             return name
     return None
 
@@ -184,8 +196,8 @@ def _call_local_ollama(
     except Exception as exc:
         LOGGER.warning("Ollama call failed: %s", exc)
         return None
-    response_text = body.get("response", "")
-    return response_text.strip() if response_text and response_text.strip() else None
+    cleaned = str(body.get("response") or "").strip() if isinstance(body, dict) else ""
+    return cleaned or None
 
 
 def _reflow_pdf_lines_into_sentences(raw_text: str) -> list[str]:

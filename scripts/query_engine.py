@@ -12,12 +12,11 @@ from __future__ import annotations
 import argparse
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import datetime, timezone
 import hashlib
+import heapq
 from itertools import islice
 import json
 import logging
-import math
 from pathlib import Path
 import re
 import sqlite3
@@ -34,15 +33,20 @@ from scripts import (
     DEFAULT_MANIFEST_PATH,
     DEFAULT_STORE_DIR,
     DEFAULT_VECTOR_CONFIG_PATH,
-    atomic_write_text,
+    JsonLoadError,
+    atomic_write_json,
     error_response,
     is_safe_id,
+    load_json_object,
+    load_manifest,
     load_vector_config,
+    read_json_or_empty,
     resolve_safe_kb_dir,
+    slugify_kb_id,
     to_relative_path,
+    utc_now_iso,
 )
 from scripts.index_vectors import compute_embedding, tokenize_terms
-from scripts.ingest_documents import load_manifest, slugify_kb_id
 from scripts.llm_client import MANDATORY_ABSTENTION_MESSAGE, generate_grounded_llm_answer
 
 logging.basicConfig(
@@ -51,11 +55,11 @@ logging.basicConfig(
 )
 LOGGER = logging.getLogger("query_engine")
 
-CLOSED_BOOK_SYSTEM_PROMPT_TEMPLATE = """You are a strictly grounded document assistant. Answer the user's question using ONLY 
+CLOSED_BOOK_SYSTEM_PROMPT_TEMPLATE = f"""You are a strictly grounded document assistant. Answer the user's question using ONLY 
 the provided context excerpts from the ingested document(s). 
 DO NOT use any external knowledge, training data assumptions, or unstated facts.
 If the provided context does not contain sufficient information to answer the question, 
-respond EXACTLY with: "I cannot answer this question based on the provided document(s)."
+respond EXACTLY with: "{MANDATORY_ABSTENTION_MESSAGE}"
 """
 
 _TOC_LEADER_RE = re.compile(r"(?:\.{2,}|\s{3,})\s*(\d{1,3})\b")
@@ -63,7 +67,14 @@ _PROC_STEP_RE = re.compile(
     r"(?:^|\n)\s*(?:Step\s*\d+|[1-9]\d?[\.\)]\s+[A-Z]|\([1-9a-z]\)\s+)",
     re.IGNORECASE,
 )
+_HAS_DIGIT_RE = re.compile(r"\d")
 _HOP_WEIGHTS = {0: 1.0, 1: 0.65, 2: 0.35}
+_TOC_PENALTY_FACTOR = 0.15
+_TOC_TARGET_PAGE_BOOST = 0.28
+_TOC_TARGET_MIN_LEXICAL = 0.05
+_MIN_GROUNDED_LEXICAL_SCORE = 0.20
+_PROC_STEP_BOOST_PER_HIT = 0.06
+_PROC_STEP_MAX_BOOST = 0.20
 _COLON_PREFIX_LIMITS = {"SECTION": 16, "PROCEDURE_STEP": 12}
 _TYPE_PRIORITY = {
     "SECTION": 0,
@@ -125,6 +136,11 @@ def _make_short_label(n_obj: dict[str, Any]) -> str:
     return raw if len(raw) <= 18 else raw[:16].rstrip() + "..."
 
 
+def _count_matches_capped(pattern: re.Pattern[str], text: str, limit: int) -> int:
+    """Count regex matches up to limit without scanning the remainder of text."""
+    return sum(1 for _ in islice(pattern.finditer(text), limit))
+
+
 def _is_toc_chunk(ch: dict[str, Any]) -> bool:
     sec_l = str(ch.get("section", "")).lower()
     if "table of contents" in sec_l or sec_l.strip() in ("contents", "index"):
@@ -132,41 +148,42 @@ def _is_toc_chunk(ch: dict[str, Any]) -> bool:
     txt = str(ch.get("text", ""))
     if "table of contents" in txt.lower():
         return True
-    return sum(1 for _ in islice(_TOC_LEADER_RE.finditer(txt), 3)) >= 3
+    return _count_matches_capped(_TOC_LEADER_RE, txt, 3) >= 3
 
 
 def _score_lexical_bm25(
     chunks: list[dict[str, Any]],
     query_term_set: set[str],
-) -> tuple[list[float], list[set[str]]]:
-    """Compute corpus-intrinsic BM25-weighted lexical overlap in a single pass over query terms."""
-    doc_freqs: dict[str, int] = {}
+) -> tuple[np.ndarray, list[set[str]]]:
+    """Compute corpus-intrinsic BM25-weighted lexical overlap in a single pass via NumPy."""
+    n = len(chunks)
+    if n == 0 or not query_term_set:
+        return np.zeros(n, dtype=np.float64), [set() for _ in range(n)]
+
+    q_list = sorted(query_term_set)
+    q_index = {qt: i for i, qt in enumerate(q_list)}
+    hits = np.zeros((n, len(q_list)), dtype=np.float64)
     matched_terms_per_chunk: list[set[str]] = []
-    for chunk in chunks:
+
+    for row_idx, chunk in enumerate(chunks):
         ctext = f"{chunk.get('doc_name', '')} {chunk.get('section', '')} {chunk.get('text', '')}"
         matched = query_term_set.intersection(tokenize_terms(ctext))
         matched_terms_per_chunk.append(matched)
         for tok in matched:
-            doc_freqs[tok] = doc_freqs.get(tok, 0) + 1
+            hits[row_idx, q_index[tok]] = 1.0
 
-    total_docs = max(1, len(chunks))
-    in_corpus_count = len(doc_freqs)
-    q_weights: dict[str, float] = {}
-    for qt in query_term_set:
-        df = doc_freqs.get(qt, 0)
-        if df == 0 and in_corpus_count >= 2:
-            # Conversational query words absent from the document should not dominate total_q_weight
-            q_weights[qt] = 0.25
-        else:
-            idf = math.log(1.0 + (total_docs - df + 0.5) / (df + 0.5))
-            num_boost = 1.6 if any(ch.isdigit() for ch in qt) else 1.0
-            q_weights[qt] = max(0.2, idf) * num_boost
-
-    total_q_weight = sum(q_weights.values()) or 1.0
-    lexical_scores = [
-        min(1.0, sum(q_weights[t] for t in matched) / total_q_weight)
-        for matched in matched_terms_per_chunk
-    ]
+    df = hits.sum(axis=0)
+    in_corpus_count = int(np.count_nonzero(df))
+    idf = np.log1p((max(1, n) - df + 0.5) / (df + 0.5))
+    num_boost = np.array(
+        [1.6 if _HAS_DIGIT_RE.search(qt) else 1.0 for qt in q_list],
+        dtype=np.float64,
+    )
+    raw_weights = np.maximum(0.2, idf) * num_boost
+    # Conversational query words absent from the document should not dominate total_q_weight
+    q_weights = np.where(df == 0, 0.25, raw_weights) if in_corpus_count >= 2 else raw_weights
+    total_q_weight = float(q_weights.sum()) or 1.0
+    lexical_scores = np.minimum(1.0, (hits @ q_weights) / total_q_weight)
     return lexical_scores, matched_terms_per_chunk
 
 
@@ -198,27 +215,26 @@ def _select_matched_figures(
     """Rank figures by proximity to the primary cited page so Title/ToC images do not crowd out answer visuals."""
     primary_page = cited_pages[0] if cited_pages else 1
     cited_doc_names = {c["doc_name"] for c in citations_list}
-    candidate_figs: list[tuple[tuple[int, int, int], dict[str, Any]]] = []
-    for fig in figures:
+    candidate_figs: list[tuple[tuple[int, int, int], int, int, dict[str, Any]]] = []
+    for idx, fig in enumerate(figures):
         is_exact_link = fig.get("media_path") in linked_figure_paths
         if not (is_exact_link or fig.get("doc_name") in cited_doc_names):
             continue
         fig_page = int(fig.get("page_number", 1))
         dist_key = (0 if fig_page == primary_page else 1, abs(fig_page - primary_page), 0 if is_exact_link else 1)
-        candidate_figs.append(
-            (
-                dist_key,
-                {
-                    "id": fig["id"],
-                    "label": fig["label"],
-                    "doc_name": fig["doc_name"],
-                    "page_number": fig_page,
-                    "image_path": to_relative_path(kb_dir / fig["media_path"]),
-                },
-            )
-        )
-    candidate_figs.sort(key=lambda pair: pair[0])
-    matched_figures = [pair[1] for pair in candidate_figs[:6]]
+        candidate_figs.append((dist_key, idx, fig_page, fig))
+
+    top_figs = heapq.nsmallest(6, candidate_figs, key=lambda item: (item[0], item[1]))
+    matched_figures = [
+        {
+            "id": fig["id"],
+            "label": fig["label"],
+            "doc_name": fig["doc_name"],
+            "page_number": fig_page,
+            "image_path": to_relative_path(kb_dir / fig["media_path"]),
+        }
+        for _, _, fig_page, fig in top_figs
+    ]
 
     # Include the cited page snapshot if no embedded schematic was on the exact cited page
     if citations_list and not any(f["page_number"] == primary_page for f in matched_figures):
@@ -263,10 +279,7 @@ def _extract_kg_facts(subgraph_view: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def _load_corpus_topics(kb_dir: Path) -> list[str]:
-    try:
-        prof = json.loads((kb_dir / "document_profile.json").read_text(encoding="utf-8-sig"))
-    except Exception:
-        return []
+    prof = read_json_or_empty(kb_dir / "document_profile.json")
     return [c["label"] for c in prof.get("induced_domain_concepts", [])[:10] if "label" in c]
 
 
@@ -352,51 +365,94 @@ def resolve_target_kb(
     }
 
 
+def _load_vectors_from_npy(
+    npy_path: Path,
+    chunk_count: int,
+    dim: int,
+    errors: list[str],
+) -> np.ndarray | None:
+    try:
+        mat = np.load(str(npy_path))
+    except FileNotFoundError:
+        return None
+    except Exception as exc:
+        errors.append(f"vectors.npy unreadable: {exc}")
+        return None
+    if mat.ndim != 2 or mat.shape != (chunk_count, dim):
+        errors.append(
+            f"vectors.npy shape mismatch: expected ({chunk_count}, {dim}), got {mat.shape}"
+        )
+        return None
+    mat_f32 = mat.astype(np.float32, copy=False)
+    if not np.isfinite(mat_f32).all():
+        errors.append("vectors.npy contains non-finite (NaN/Inf) values")
+        return None
+    return mat_f32
+
+
+def _load_vectors_from_sqlite(
+    db_path: Path,
+    chunk_count: int,
+    dim: int,
+    errors: list[str],
+) -> np.ndarray | None:
+    mat = np.zeros((chunk_count, dim), dtype=np.float32)
+    loaded_rows: set[int] = set()
+    try:
+        uri = f"{db_path.resolve().as_uri()}?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as conn:
+            for row_idx, emb_dim, blob in conn.execute(
+                "SELECT row_idx, embedding_dim, vector_blob FROM chunk_vectors ORDER BY row_idx ASC"
+            ):
+                if emb_dim != dim or len(blob) != dim * 4:
+                    raise ValueError(
+                        f"vectors.db dimension mismatch at row {row_idx}: expected {dim}, got {emb_dim} ({len(blob)} bytes)"
+                    )
+                if 0 <= row_idx < chunk_count:
+                    mat[row_idx] = np.frombuffer(blob, dtype=np.float32)
+                    loaded_rows.add(row_idx)
+    except sqlite3.OperationalError as exc:
+        if "unable to open database file" in str(exc).lower():
+            return None
+        errors.append(f"vectors.db unreadable: {exc}")
+        return None
+    except sqlite3.Error as exc:
+        errors.append(f"vectors.db unreadable: {exc}")
+        return None
+
+    if len(loaded_rows) != chunk_count:
+        errors.append(
+            f"vectors.db row count mismatch: expected {chunk_count}, loaded {len(loaded_rows)}"
+        )
+        return None
+    if not np.isfinite(mat).all():
+        errors.append("vectors.db contains non-finite (NaN/Inf) values")
+        return None
+    return mat
+
+
 def load_vectors_matrix(kb_dir: Path, chunk_count: int, dim: int = 384) -> np.ndarray:
     """Load and validate chunk embeddings from vectors.npy or vectors.db; fail closed on mismatch."""
     if chunk_count == 0:
         return np.zeros((0, dim), dtype=np.float32)
 
     errors: list[str] = []
-    npy_path = kb_dir / "vectors.npy"
-    if npy_path.exists():
-        try:
-            mat = np.load(str(npy_path))
-            if mat.ndim == 2 and mat.shape == (chunk_count, dim):
-                return mat.astype(np.float32, copy=False)
-            errors.append(
-                f"vectors.npy shape mismatch: expected ({chunk_count}, {dim}), got {mat.shape}"
-            )
-        except Exception as exc:
-            errors.append(f"vectors.npy unreadable: {exc}")
+    mat = _load_vectors_from_npy(kb_dir / "vectors.npy", chunk_count, dim, errors)
+    if mat is not None:
+        return mat
 
-    db_path = kb_dir / "vectors.db"
-    if db_path.exists():
-        mat = np.zeros((chunk_count, dim), dtype=np.float32)
-        loaded_rows: set[int] = set()
-        try:
-            with closing(sqlite3.connect(str(db_path))) as conn:
-                for row_idx, emb_dim, blob in conn.execute(
-                    "SELECT row_idx, embedding_dim, vector_blob FROM chunk_vectors ORDER BY row_idx ASC"
-                ):
-                    if emb_dim != dim or len(blob) != dim * 4:
-                        raise ValueError(
-                            f"vectors.db dimension mismatch at row {row_idx}: expected {dim}, got {emb_dim} ({len(blob)} bytes)"
-                        )
-                    if 0 <= row_idx < chunk_count:
-                        mat[row_idx] = np.frombuffer(blob, dtype=np.float32)
-                        loaded_rows.add(row_idx)
-        except sqlite3.Error as exc:
-            errors.append(f"vectors.db unreadable: {exc}")
-        else:
-            if len(loaded_rows) == chunk_count:
-                return mat
-            errors.append(
-                f"vectors.db row count mismatch: expected {chunk_count}, loaded {len(loaded_rows)}"
-            )
+    mat = _load_vectors_from_sqlite(kb_dir / "vectors.db", chunk_count, dim, errors)
+    if mat is not None:
+        return mat
 
     detail = "; ".join(errors) if errors else f"Neither vectors.npy nor vectors.db found in {kb_dir}"
     raise ValueError(f"Vector index missing or invalid (run index_vectors.py): {detail}")
+
+
+def _is_seed_node(node: dict[str, Any], seed_chunk_ids: set[str], query_terms: set[str]) -> bool:
+    if seed_chunk_ids and not seed_chunk_ids.isdisjoint(node.get("chunk_ids", ())):
+        return True
+    return bool(query_terms) and not query_terms.isdisjoint(tokenize_terms(node.get("label", "")))
 
 
 def expand_2hop_subgraph(
@@ -408,8 +464,13 @@ def expand_2hop_subgraph(
     """Perform 2-hop Knowledge Graph expansion and compute chunk graph centrality boosts."""
     nodes: list[dict[str, Any]] = kg_data.get("nodes", [])
     links: list[dict[str, Any]] = kg_data.get("links", [])
-    node_map = {n["id"]: n for n in nodes}
 
+    # Identify seed nodes first so we skip building the adjacency list when no seeds match
+    seed_nodes = {n["id"] for n in nodes if _is_seed_node(n, seed_chunk_ids, query_terms)}
+    if not seed_nodes:
+        return {}, {"nodes": [], "edges": []}
+
+    node_map = {n["id"]: n for n in nodes}
     # Adjacency list (undirected for 2-hop neighborhood discovery, preserving directed edge data)
     adj: dict[str, list[dict[str, Any]]] = {n["id"]: [] for n in nodes}
     for edge in links:
@@ -418,14 +479,6 @@ def expand_2hop_subgraph(
             adj[src].append(edge)
         if dst in adj:
             adj[dst].append(edge)
-
-    # Identify seed nodes belonging to top candidate chunks or matching query terms
-    seed_nodes: set[str] = set()
-    for n in nodes:
-        if not seed_chunk_ids.isdisjoint(n.get("chunk_ids", ())) or not query_terms.isdisjoint(
-            tokenize_terms(n.get("label", ""))
-        ):
-            seed_nodes.add(n["id"])
 
     # Deterministic 2-hop BFS traversal across PYTHONHASHSEED values
     ordered_seeds = sorted(seed_nodes)
@@ -452,7 +505,7 @@ def expand_2hop_subgraph(
     chunk_graph_scores: dict[str, float] = {}
     for nid, hop_dist in visited_nodes.items():
         node_obj = node_map.get(nid, {})
-        hop_weight = _HOP_WEIGHTS.get(hop_dist, 0.35)
+        hop_weight = _HOP_WEIGHTS.get(hop_dist, _HOP_WEIGHTS[2])
         for cid in node_obj.get("chunk_ids", []):
             chunk_graph_scores[cid] = chunk_graph_scores.get(cid, 0.0) + hop_weight
 
@@ -499,6 +552,76 @@ def expand_2hop_subgraph(
     return chunk_graph_scores, {"nodes": subgraph_nodes, "edges": subgraph_edges}
 
 
+def _score_and_fuse_chunks(
+    chunks: list[dict[str, Any]],
+    kg_data: dict[str, Any],
+    matrix: np.ndarray,
+    query_emb: np.ndarray,
+    query_term_set: set[str],
+    rcfg: _RetrievalConfig,
+    top_k: int,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Run vectorized dense + BM25 lexical + 2-hop KG fusion and return top-k candidates."""
+    n = len(chunks)
+    if n == 0:
+        return [], {"nodes": [], "edges": []}
+
+    dense_f64 = np.clip(matrix @ query_emb, 0.0, 1.0).astype(np.float64, copy=False)
+    lexical_scores, matched_terms_per_chunk = _score_lexical_bm25(chunks, query_term_set)
+
+    toc_flags = [_is_toc_chunk(ch) for ch in chunks]
+    toc_mask = np.asarray(toc_flags, dtype=bool)
+    non_toc_exists = bool(np.any(~toc_mask))
+    toc_target_pages = _extract_toc_target_pages(chunks, toc_flags, query_term_set)
+
+    # Seed chunks for graph expansion (preferring non-ToC chunks) with deterministic tie-breaking
+    toc_mult = np.where(toc_mask & non_toc_exists, _TOC_PENALTY_FACTOR, 1.0)
+    prelim_scores = toc_mult * (0.5 * dense_f64 + 0.5 * lexical_scores)
+    seed_indices = heapq.nlargest(3, range(n), key=lambda i: (float(prelim_scores[i]), -i))
+    seed_chunk_ids = {chunks[i]["chunk_id"] for i in seed_indices}
+
+    kg_scores_map, subgraph_view = expand_2hop_subgraph(
+        kg_data=kg_data,
+        query_terms=query_term_set,
+        seed_chunk_ids=seed_chunk_ids,
+    )
+
+    graph_scores = np.fromiter(
+        (kg_scores_map.get(c["chunk_id"], 0.0) for c in chunks),
+        dtype=np.float64,
+        count=n,
+    )
+    fused = (rcfg.w_vec * dense_f64) + (rcfg.w_lex * lexical_scores) + (rcfg.w_kg * graph_scores)
+    if non_toc_exists:
+        fused = np.where(toc_mask, fused * _TOC_PENALTY_FACTOR, fused)
+    if toc_target_pages:
+        pages = np.fromiter((int(c.get("page_number", 0)) for c in chunks), dtype=np.int64, count=n)
+        page_mask = (~toc_mask) & (lexical_scores > _TOC_TARGET_MIN_LEXICAL) & np.isin(pages, list(toc_target_pages))
+        fused = np.where(page_mask, np.minimum(1.0, fused + _TOC_TARGET_PAGE_BOOST), fused)
+
+    proc_candidates = np.flatnonzero((~toc_mask) & (lexical_scores >= _MIN_GROUNDED_LEXICAL_SCORE))
+    for idx in proc_candidates:
+        step_hits = _count_matches_capped(_PROC_STEP_RE, str(chunks[idx].get("text", "")), 4)
+        if step_hits >= 1:
+            fused[idx] = min(1.0, fused[idx] + min(_PROC_STEP_MAX_BOOST, _PROC_STEP_BOOST_PER_HIT * step_hits))
+
+    fused_rounded = np.round(fused, 4)
+    top_indices = heapq.nlargest(top_k, range(n), key=lambda i: (float(fused_rounded[i]), -i))
+    top_candidates = [
+        {
+            "chunk": chunks[idx],
+            "fused_score": float(fused_rounded[idx]),
+            "vector_score": round(float(dense_f64[idx]), 4),
+            "lexical_score": round(float(lexical_scores[idx]), 4),
+            "graph_score": round(float(graph_scores[idx]), 4),
+            "matched_terms": sorted(matched_terms_per_chunk[idx]),
+            "is_toc": toc_flags[idx],
+        }
+        for idx in top_indices
+    ]
+    return top_candidates, subgraph_view
+
+
 def execute_query(
     query: str,
     kb_id: str | None = None,
@@ -513,7 +636,7 @@ def execute_query(
     if kb_id is not None and not is_safe_id(kb_id):
         return error_response(2, "INVALID_KB_ID", f"Invalid kb_id '{kb_id}': must match [A-Za-z0-9_-]{{1,128}}.")
 
-    manifest = load_manifest(manifest_path)
+    manifest = load_manifest(manifest_path, LOGGER)
     resolved_kb_id, disambig_or_err = resolve_target_kb(manifest, query, kb_id=kb_id, kb_name=kb_name)
     if disambig_or_err is not None:
         code = 2 if disambig_or_err.get("status") == "error" else 0
@@ -527,16 +650,21 @@ def execute_query(
 
     kb_entry = manifest["knowledge_bases"][resolved_kb_id]
     try:
-        chunks_payload = json.loads((kb_dir / "chunks.json").read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        return error_response(2, "KB_CORRUPTED", f"Missing chunks.json in {kb_dir}")
+        chunks_payload = load_json_object(
+            kb_dir / "chunks.json",
+            "KB_CORRUPTED",
+            f"Missing chunks.json in {kb_dir}",
+            "KB_CORRUPTED",
+            f"Invalid chunks.json in {kb_dir}",
+        )
+    except JsonLoadError as exc:
+        return error_response(exc.exit_code, exc.error_code, exc.message)
 
     chunks: list[dict[str, Any]] = chunks_payload.get("chunks", [])
     figures: list[dict[str, Any]] = chunks_payload.get("figures", [])
-    try:
-        kg_data = json.loads((kb_dir / "knowledge_graph.json").read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        kg_data = {"nodes": [], "links": []}
+    kg_data = read_json_or_empty(kb_dir / "knowledge_graph.json") or {"nodes": [], "links": []}
+    kb_node_count = len(kg_data.get("nodes", []))
+    kb_edge_count = len(kg_data.get("links", []))
 
     rcfg = _load_retrieval_config(config_path)
     if rcfg.dim <= 0:
@@ -553,74 +681,16 @@ def execute_query(
     except ValueError as exc:
         return error_response(2, "VECTORS_INVALID", str(exc))
 
-    # 1. Dense cosine similarity
-    dense_scores = (
-        np.clip(matrix @ query_emb, 0.0, 1.0)
-        if chunks
-        else np.zeros(0, dtype=np.float32)
-    )
-
-    # 2. Lexical BM25-style weighted overlap with corpus-intrinsic IDF
-    lexical_scores, matched_terms_per_chunk = _score_lexical_bm25(chunks, query_term_set)
-
-    toc_flags = [_is_toc_chunk(ch) for ch in chunks]
-    non_toc_exists = not all(toc_flags)
-    toc_target_pages = _extract_toc_target_pages(chunks, toc_flags, query_term_set)
-
-    # Seed chunks for graph expansion (preferring non-ToC chunks)
-    preliminary_pairs = sorted(
-        range(len(chunks)),
-        key=lambda i: (
-            (0.15 if (toc_flags[i] and non_toc_exists) else 1.0)
-            * (0.5 * float(dense_scores[i]) + 0.5 * lexical_scores[i])
-        ),
-        reverse=True,
-    )
-    seed_chunk_ids = {chunks[i]["chunk_id"] for i in preliminary_pairs[:3]}
-
-    # 3. Knowledge Graph 2-Hop expansion
-    kg_scores_map, subgraph_view = expand_2hop_subgraph(
+    top_candidates, subgraph_view = _score_and_fuse_chunks(
+        chunks=chunks,
         kg_data=kg_data,
-        query_terms=query_term_set,
-        seed_chunk_ids=seed_chunk_ids,
+        matrix=matrix,
+        query_emb=query_emb,
+        query_term_set=query_term_set,
+        rcfg=rcfg,
+        top_k=resolved_top_k,
     )
 
-    # 4. Hybrid Fusion Scoring with Universal Structural Discourse Boosting
-    scored_chunks: list[dict[str, Any]] = []
-    for idx, chunk in enumerate(chunks):
-        cid = chunk["chunk_id"]
-        v_score = float(dense_scores[idx])
-        l_score = lexical_scores[idx]
-        g_score = kg_scores_map.get(cid, 0.0)
-        fused = (rcfg.w_vec * v_score) + (rcfg.w_lex * l_score) + (rcfg.w_kg * g_score)
-
-        is_toc = toc_flags[idx]
-        if is_toc and non_toc_exists:
-            fused *= 0.15
-        else:
-            if int(chunk.get("page_number", 0)) in toc_target_pages and l_score > 0.05:
-                fused = min(1.0, fused + 0.28)
-            if l_score >= 0.20:
-                step_hits = sum(1 for _ in islice(_PROC_STEP_RE.finditer(str(chunk.get("text", ""))), 4))
-                if step_hits >= 1:
-                    fused = min(1.0, fused + min(0.20, 0.06 * step_hits))
-
-        scored_chunks.append(
-            {
-                "chunk": chunk,
-                "fused_score": round(fused, 4),
-                "vector_score": round(v_score, 4),
-                "lexical_score": round(l_score, 4),
-                "graph_score": round(g_score, 4),
-                "matched_terms": sorted(matched_terms_per_chunk[idx]),
-                "is_toc": is_toc,
-            }
-        )
-
-    scored_chunks.sort(key=lambda item: item["fused_score"], reverse=True)
-    top_candidates = scored_chunks[:resolved_top_k]
-
-    # 5. Strict Grounding & Abstention Gate
     union_matched_terms: set[str] = set()
     for item in top_candidates[:2]:
         union_matched_terms.update(item["matched_terms"])
@@ -636,37 +706,41 @@ def execute_query(
         and best_score >= rcfg.min_grounding_score
         and len(union_matched_terms) >= rcfg.min_matched_query_terms
         and term_coverage_ratio >= rcfg.min_term_coverage
-        and best_lexical >= 0.20
+        and best_lexical >= _MIN_GROUNDED_LEXICAL_SCORE
     )
 
     query_hash = hashlib.sha256(f"{resolved_kb_id}:{query}".encode("utf-8")).hexdigest()[:12]
-    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    base_payload: dict[str, Any] = {
+        "status": "completed",
+        "query_id": query_hash,
+        "timestamp": utc_now_iso(),
+        "kb_id": resolved_kb_id,
+        "kb_name": kb_entry.get("kb_name", resolved_kb_id),
+        "query": query,
+        "top_score": round(best_score, 4),
+        "term_coverage_ratio": round(term_coverage_ratio, 4),
+        "closed_book_prompt": CLOSED_BOOK_SYSTEM_PROMPT_TEMPLATE,
+        "chunk_count": len(chunks),
+        "node_count": kb_node_count,
+        "edge_count": kb_edge_count,
+    }
 
     if not is_grounded:
-        result_payload = {
-            "status": "completed",
-            "query_id": query_hash,
-            "timestamp": timestamp,
-            "kb_id": resolved_kb_id,
-            "kb_name": kb_entry.get("kb_name", resolved_kb_id),
-            "query": query,
-            "abstained": True,
-            "grounding_status": "ABSTAINED",
-            "top_score": round(best_score, 4),
-            "term_coverage_ratio": round(term_coverage_ratio, 4),
-            "answer": rcfg.abstention_message,
-            "closed_book_prompt": CLOSED_BOOK_SYSTEM_PROMPT_TEMPLATE,
-            "citations": [],
-            "figures": [],
-            "subgraph": {"nodes": [], "edges": []},
-        }
         LOGGER.info(
             "Grounding Gate ABSTAINED for query '%s' (score=%.4f, coverage=%.2f).",
             query,
             best_score,
             term_coverage_ratio,
         )
-        return 0, result_payload
+        return 0, {
+            **base_payload,
+            "abstained": True,
+            "grounding_status": "ABSTAINED",
+            "answer": rcfg.abstention_message,
+            "citations": [],
+            "figures": [],
+            "subgraph": {"nodes": [], "edges": []},
+        }
 
     # Select substantiated chunks for citation synthesis (excluding ToC chunks when body chunks match)
     non_toc_candidates = [c for c in top_candidates if not c.get("is_toc")]
@@ -729,7 +803,6 @@ def execute_query(
             "Knowledge Graph Grounded Relationships:\n" + "\n".join(kg_summary_lines)
         )
 
-    # 6. Synthesize a clean, concise grounded answer (via LLM when configured, or discourse synthesis)
     display_answer = generate_grounded_llm_answer(
         query=query,
         citations=citations_list,
@@ -737,34 +810,24 @@ def execute_query(
         llm_config=llm_config,
     )
 
-    synthesized_answer = "\n\n".join(answer_lines)
-    result_payload = {
-        "status": "completed",
-        "query_id": query_hash,
-        "timestamp": timestamp,
-        "kb_id": resolved_kb_id,
-        "kb_name": kb_entry.get("kb_name", resolved_kb_id),
-        "query": query,
-        "abstained": False,
-        "grounding_status": "GROUNDED",
-        "top_score": round(best_score, 4),
-        "term_coverage_ratio": round(term_coverage_ratio, 4),
-        "answer": synthesized_answer,
-        "display_answer": display_answer,
-        "closed_book_prompt": CLOSED_BOOK_SYSTEM_PROMPT_TEMPLATE,
-        "citations": citations_list,
-        "figures": matched_figures,
-        "subgraph": subgraph_view,
-        "kg_facts": kg_facts[:12],
-        "corpus_topics": corpus_topics,
-    }
     LOGGER.info(
         "Grounding Gate PASSED for query '%s' (score=%.4f, citations=%d).",
         query,
         best_score,
         len(citations_list),
     )
-    return 0, result_payload
+    return 0, {
+        **base_payload,
+        "abstained": False,
+        "grounding_status": "GROUNDED",
+        "answer": "\n\n".join(answer_lines),
+        "display_answer": display_answer,
+        "citations": citations_list,
+        "figures": matched_figures,
+        "subgraph": subgraph_view,
+        "kg_facts": kg_facts[:12],
+        "corpus_topics": corpus_topics,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -824,7 +887,7 @@ def main(argv: list[str] | None = None) -> int:
         manifest_path=args.manifest_path,
     )
     if args.output_json:
-        atomic_write_text(args.output_json, json.dumps(payload, indent=2), encoding="utf-8")
+        atomic_write_json(args.output_json, payload)
     print(json.dumps(payload, indent=2))
     return code
 
