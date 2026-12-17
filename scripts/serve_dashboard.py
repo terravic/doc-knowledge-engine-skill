@@ -35,6 +35,7 @@ from scripts import (
     read_json_or_empty,
     resolve_safe_kb_dir,
     slugify_kb_id,
+    to_relative_path,
     utc_now_iso,
 )
 from scripts.build_knowledge_graph import build_knowledge_graph

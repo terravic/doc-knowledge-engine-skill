@@ -904,3 +904,33 @@ def test_dashboard_icon_only_three_way_theme_selector(tmp_path: Path) -> None:
             assert btn.svg_count == 1
             assert btn.text_parts == []
 
+
+def test_serve_dashboard_main_cli_startup(tmp_path: Path, monkeypatch, capsys) -> None:
+    """Regression test: serve_dashboard.main() must emit listening JSON without NameError."""
+    import json
+    from scripts import serve_dashboard
+
+    monkeypatch.setattr(serve_dashboard._DashboardHTTPServer, "serve_forever", lambda self: None)
+    dash_path = tmp_path / "dashboard.html"
+    rc = serve_dashboard.main(
+        [
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "0",
+            "--output-html",
+            str(dash_path),
+            "--store-dir",
+            str(tmp_path / ".kb_store"),
+            "--manifest-path",
+            str(tmp_path / "manifest.json"),
+        ]
+    )
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "server_listening"
+    assert payload["url"].startswith("http://127.0.0.1:")
+    assert payload["dashboard_path"] == "dashboard.html"
+    assert dash_path.exists()
+
+
