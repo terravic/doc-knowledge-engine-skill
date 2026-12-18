@@ -84,7 +84,7 @@ You do not need programming experience to use this skill with an AI assistant. T
    * **Panel 1 (Top-Left):** The direct, easy-to-read answer to your question and clickable citation chips showing the exact document name, section, and page number.
    * **Panel 2 (Bottom-Left):** A picture of the actual page from your manual with a highlighted box around the exact paragraph where the answer came from.
    * **Panel 3 (Top-Right):** Any diagrams, charts, or tables from that section of your manual, complete with `+` (Zoom In), `-` (Zoom Out), `Reset`, mouse-wheel zoom, and click-and-drag panning so you can inspect small labels clearly.
-   * **Panel 4 (Bottom-Right):** An interactive map of how the parts, steps, and measurements connect. You can click any node to read its details, drag nodes around, use the `+` and `-` buttons to zoom, click `Reset` to center the map, or click the `[Theme: Light/Dark]` button in the top-right corner to switch between dark and light backgrounds.
+   * **Panel 4 (Bottom-Right):** An interactive map of how the parts, steps, and measurements connect. You can click any node to read its details, drag nodes around, use the `+` and `-` buttons to zoom, click `Reset` to center the map, or use the Light / Dark / System theme selector in the top-right corner to switch color themes.
 
 ### Real-World Everyday Examples
 

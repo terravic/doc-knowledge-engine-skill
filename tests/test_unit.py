@@ -335,13 +335,19 @@ def test_image_to_data_uri_blocks_arbitrary_file_read_and_kb_traversal(tmp_path:
     fake_png = media_dir / "fake.png"
     fake_png.write_text("not a png image", encoding="utf-8")
     escape_link = media_dir / "escape.png"
-    escape_link.symlink_to(outside_png)
+    symlink_created = False
+    try:
+        escape_link.symlink_to(outside_png)
+        symlink_created = True
+    except OSError:
+        pass
 
     assert _image_to_data_uri(str(secret_file), store_dir=store_dir, kb_id="legit_kb") == ""
     assert _image_to_data_uri(str(outside_png), store_dir=store_dir, kb_id="legit_kb") == ""
     assert _image_to_data_uri("../outside.png", store_dir=store_dir, kb_id="legit_kb") == ""
     assert _image_to_data_uri("media/fake.png", store_dir=store_dir, kb_id="legit_kb") == ""
-    assert _image_to_data_uri("media/escape.png", store_dir=store_dir, kb_id="legit_kb") == ""
+    if symlink_created:
+        assert _image_to_data_uri("media/escape.png", store_dir=store_dir, kb_id="legit_kb") == ""
     assert _image_to_data_uri("media/page_valid_p1.png", store_dir=store_dir, kb_id="../escape") == ""
     assert _image_to_data_uri("media/page_valid_p1.png", store_dir=store_dir, kb_id="legit_kb").startswith(
         "data:image/png;base64,"
@@ -675,7 +681,8 @@ def test_two_column_pdf_bom_chunking_unicode_and_kg_schema_parity(tmp_path: Path
         c.drawString(330, h - 80 - i * 20, f"RIGHT_COL_LINE_{i}")
     c.showPage()
     c.save()
-    extracted = _extract_pdf_page_text(pypdf.PdfReader(str(two_col_pdf)).pages[0])
+    with two_col_pdf.open("rb") as pdf_fh:
+        extracted = _extract_pdf_page_text(pypdf.PdfReader(pdf_fh).pages[0])
     assert extracted.index("LEFT_COL_LINE_4") < extracted.index("RIGHT_COL_LINE_1")
 
     # 2. UTF-8 BOM Markdown heading preservation
@@ -774,8 +781,8 @@ def test_determinism_and_outside_cwd_config_resolution(tmp_path: Path) -> None:
         "import json, sys; "
         f"sys.path.insert(0, {str(PROJECT_ROOT)!r}); "
         "import scripts; "
-        "print(json.dumps({'store': str(scripts.DEFAULT_STORE_DIR), "
-        "'manifest': str(scripts.DEFAULT_MANIFEST_PATH), "
+        "print(json.dumps({'store': scripts.DEFAULT_STORE_DIR.as_posix(), "
+        "'manifest': scripts.DEFAULT_MANIFEST_PATH.as_posix(), "
         "'cfg_exists': scripts.DEFAULT_VECTOR_CONFIG_PATH.exists()}))"
     )
     proc = subprocess.run(
@@ -932,5 +939,183 @@ def test_serve_dashboard_main_cli_startup(tmp_path: Path, monkeypatch, capsys) -
     assert payload["url"].startswith("http://127.0.0.1:")
     assert payload["dashboard_path"] == "dashboard.html"
     assert dash_path.exists()
+
+
+def test_p1_p2_boundary_parity_and_cross_env_regressions(tmp_path: Path, monkeypatch) -> None:
+    """Verify P1/P2 fixes: slug length parity, DOCX/PDF media parity, malformed JSON/profile fail-closed,
+    stale vector invalidation, llm_client boundary guards, and serve_dashboard CORS/filename/URL parity."""
+    import io
+    import json
+    import sqlite3
+    import zipfile
+    import pytest
+    from PIL import Image
+    from scripts import is_safe_id, load_manifest, slugify_kb_id
+    from scripts.build_knowledge_graph import build_knowledge_graph, export_corpus_digest
+    from scripts.index_vectors import index_vectors
+    from scripts.ingest_documents import _extract_pdf_page_images, parse_docx_document
+    from scripts.llm_client import _discover_ollama_model, _validate_http_url, parse_bool
+    from scripts.query_engine import execute_query
+    from scripts.render_dashboard import _image_to_data_uri, render_dashboard
+    from scripts.serve_dashboard import _allowed_cors_origin, _format_base_url, _sanitize_filename
+
+    # 1. slugify_kb_id must always satisfy is_safe_id even for >128-char KB names
+    long_name = "Ultra Long Technical Equipment Operation And Maintenance Reference Manual " * 4
+    long_slug = slugify_kb_id(long_name)
+    assert len(long_slug) <= 128
+    assert is_safe_id(long_slug)
+
+    # 2. PDF CMYK image transcodes to valid PNG; corrupt PDF image stream is skipped (not dumped as fake .png)
+    cmyk_buf = io.BytesIO()
+    Image.new("CMYK", (16, 16), color=(10, 20, 30, 40)).save(cmyk_buf, format="JPEG")
+
+    class _FakeImg:
+        def __init__(self, data: bytes) -> None:
+            self.data = data
+
+    class _FakePage:
+        images = [_FakeImg(cmyk_buf.getvalue()), _FakeImg(b"corrupt_non_image_stream")]
+
+    pdf_media_dir = tmp_path / ".kb_store" / "media_kb" / "media"
+    paths, figs = _extract_pdf_page_images(_FakePage(), pdf_media_dir, "docslug", "test.pdf", 1)
+    assert len(paths) == 1 and len(figs) == 1
+    assert _image_to_data_uri(paths[0], store_dir=tmp_path / ".kb_store", kb_id="media_kb").startswith(
+        "data:image/png;base64,"
+    )
+
+    # 3. DOCX GIF + colliding media stems transcode to valid PNG with unique IDs and skip non-raster EMF
+    gif_buf = io.BytesIO()
+    Image.new("RGB", (12, 12), color=(50, 100, 150)).save(gif_buf, format="GIF")
+    png_buf = io.BytesIO()
+    Image.new("RGB", (12, 12), color=(150, 100, 50)).save(png_buf, format="PNG")
+    docx_path = tmp_path / "media_parity.docx"
+    doc_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<w:body><w:p><w:r><w:t>Section 1.1: Valve pressure is 25 psi.</w:t></w:r></w:p></w:body></w:document>"
+    )
+    with zipfile.ZipFile(docx_path, "w") as zf:
+        zf.writestr("word/document.xml", doc_xml)
+        zf.writestr("word/media/sub1/diagram.gif", gif_buf.getvalue())
+        zf.writestr("word/media/sub2/diagram.png", png_buf.getvalue())
+        zf.writestr("word/media/vector.emf", b"not_a_raster_image")
+    docx_media_dir = tmp_path / ".kb_store" / "docx_kb" / "media"
+    _, docx_figs = parse_docx_document(docx_path, docx_media_dir, max_chars=900, overlap_chars=100)
+    assert len(docx_figs) == 2
+    assert len({f["id"] for f in docx_figs}) == 2
+    assert len({f["media_path"] for f in docx_figs}) == 2
+    for fig in docx_figs:
+        assert _image_to_data_uri(fig["media_path"], store_dir=tmp_path / ".kb_store", kb_id="docx_kb").startswith(
+            "data:image/png;base64,"
+        )
+
+    # 4. Malformed manifest, chunks.json, domain_profile, and non-finite agent_ontology fail closed
+    bad_manifest = tmp_path / "bad_manifest.json"
+    bad_manifest.write_text('{"knowledge_bases": null}', encoding="utf-8")
+    loaded_manifest = load_manifest(bad_manifest)
+    assert isinstance(loaded_manifest["knowledge_bases"], dict)
+
+    store_dir = tmp_path / ".kb_store"
+    manifest_path = tmp_path / "manifest.json"
+    doc = tmp_path / "sample.txt"
+    doc.write_text("Section 1.1: Pump Rating\nFlow rate is 10 L/min.\n", encoding="utf-8")
+    assert ingest_documents([doc], "Boundary KB", kb_id="bound_kb", store_dir=store_dir, manifest_path=manifest_path)[0] == 0
+    assert index_vectors("bound_kb", store_dir=store_dir)[0] == 0
+
+    # Re-ingestion with modified text invalidates stale vectors so query_engine fails closed until re-indexed
+    doc.write_text("Section 1.1: Pump Rating\nFlow rate is 20 L/min.\n", encoding="utf-8")
+    assert ingest_documents([doc], "Boundary KB", kb_id="bound_kb", store_dir=store_dir, manifest_path=manifest_path)[0] == 0
+    q_stale_code, q_stale_res = execute_query("pump flow rate", kb_id="bound_kb", store_dir=store_dir, manifest_path=manifest_path)
+    assert q_stale_code == 2 and q_stale_res["error_code"] == "VECTORS_INVALID"
+
+    # Malformed --domain-profile items fail closed without leaving document_profile.json written
+    bad_prof = tmp_path / "bad_domain_profile.json"
+    bad_prof.write_text(json.dumps({"induced_domain_concepts": [{"label": "MissingNormalized"}]}), encoding="utf-8")
+    prof_file = store_dir / "bound_kb" / "document_profile.json"
+    prof_file.unlink(missing_ok=True)
+    kg_code, kg_res = build_knowledge_graph("bound_kb", store_dir=store_dir, domain_profile_path=bad_prof)
+    assert kg_code == 2 and kg_res["error_code"] == "INVALID_DOMAIN_PROFILE"
+    assert not prof_file.exists()
+
+    # Invalid --agent-ontology must not leave document_profile.json written on disk
+    bad_ont = tmp_path / "bad_ont.json"
+    bad_ont.write_text(json.dumps({"nodes": [{"id": "n1"}], "edges": [{"source": "n1", "target": "n2", "weight": "nan"}]}), encoding="utf-8")
+    kg_code2, kg_res2 = build_knowledge_graph("bound_kb", store_dir=store_dir, agent_ontology_path=bad_ont)
+    assert kg_code2 == 2 and kg_res2["error_code"] == "INVALID_AGENT_ONTOLOGY"
+    assert not prof_file.exists()
+
+    # Malformed chunks.json ("chunks": null) fails closed across index_vectors, build_kg, export_digest, query_engine
+    bad_kb_dir = store_dir / "bad_chunks_kb"
+    bad_kb_dir.mkdir(parents=True)
+    (bad_kb_dir / "chunks.json").write_text('{"chunks": null}', encoding="utf-8")
+    assert index_vectors("bad_chunks_kb", store_dir=store_dir)[0] == 2
+    assert build_knowledge_graph("bad_chunks_kb", store_dir=store_dir)[0] == 2
+    assert export_corpus_digest("bad_chunks_kb", store_dir=store_dir)["status"] == "error"
+
+    # Malformed SQLite blob type returns VECTORS_INVALID instead of unhandled TypeError
+    bad_db_dir = store_dir / "bound_kb"
+    with sqlite3.connect(str(bad_db_dir / "vectors.db")) as conn:
+        conn.execute(
+            "CREATE TABLE chunk_vectors (row_idx INTEGER, embedding_dim INTEGER, vector_blob BLOB)"
+        )
+        conn.execute("INSERT INTO chunk_vectors VALUES (0, 384, NULL)")
+        conn.commit()
+    q_db_code, q_db_res = execute_query("pump flow rate", kb_id="bound_kb", store_dir=store_dir, manifest_path=manifest_path)
+    assert q_db_code == 2 and q_db_res["error_code"] == "VECTORS_INVALID"
+
+    # 5. render_dashboard handles "abstained": "false", None collections, and non-finite top_score safely
+    r_code, _ = render_dashboard(
+        {
+            "kb_id": "bound_kb",
+            "query_id": "q_nan",
+            "query": "test",
+            "answer": "ok",
+            "abstained": "false",
+            "top_score": float("nan"),
+            "citations": None,
+            "figures": None,
+            "subgraph": None,
+            "chunk_count": None,
+        },
+        output_html_path=tmp_path / "safe_nan.html",
+        store_dir=store_dir,
+    )
+    assert r_code == 0
+    rendered_html = (tmp_path / "safe_nan.html").read_text(encoding="utf-8")
+    assert "GROUNDED" in rendered_html
+    assert ": NaN" not in rendered_html
+
+    # 6. llm_client URL port validation, strict parse_bool, and malformed /api/tags JSON guard
+    with pytest.raises(ValueError):
+        _validate_http_url("http://127.0.0.1:badport")
+    with pytest.raises(ValueError):
+        parse_bool(["not_a_bool"])
+    with pytest.raises(ValueError):
+        parse_bool(2)
+
+    class _FakeResp:
+        def __init__(self, body: bytes) -> None:
+            self._body = body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self) -> bytes:
+            return self._body
+
+    for bad_tags in (b"[]", b'{"models": null}', b'{"models": ["not_a_dict"]}'):
+        monkeypatch.setattr("scripts.llm_client._open_http", lambda *_a, _b=bad_tags, **_kw: _FakeResp(_b))
+        assert _discover_ollama_model("http://127.0.0.1:11434") is None
+
+    # 7. serve_dashboard CORS port 0, Windows path filename sanitization, and 0.0.0.0 client URL
+    assert _allowed_cors_origin("http://127.0.0.1:0", 80) is None
+    assert _allowed_cors_origin("http://127.0.0.1", 80) == "http://127.0.0.1"
+    assert _sanitize_filename(r"C:\Users\alice\Documents\manual.pdf") == "manual.pdf"
+    assert _format_base_url("0.0.0.0", 8765) == "http://127.0.0.1:8765"
+    assert _format_base_url("::", 8765) == "http://[::1]:8765"
+
 
 

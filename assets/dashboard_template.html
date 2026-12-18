@@ -367,6 +367,10 @@
       border-radius: 4px;
       cursor: pointer;
     }
+    .citation-chip:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: 2px;
+    }
     .citation-chip.active {
       background-color: var(--accent-blue);
       color: var(--bg-primary);
@@ -602,6 +606,7 @@
             id="kb-name-input"
             class="input-field"
             placeholder="Optional KB Name (e.g., Field Manual)"
+            aria-label="Optional Knowledge Base Name"
             style="min-width: 230px;"
           />
           <button type="button" class="btn-primary" id="btn-upload-build" disabled>
@@ -785,7 +790,15 @@
 
       let activeKbId = data.kb_id || "awaiting_upload";
       let activeKbName = data.kb_name || "Awaiting Document Upload";
-      const apiBaseUrl = (data.api_base_url || "http://127.0.0.1:8765").replace(/\/+$/, "");
+      const isHttpOrigin =
+        typeof window !== "undefined" &&
+        window.location &&
+        (window.location.protocol === "http:" || window.location.protocol === "https:") &&
+        window.location.origin &&
+        window.location.origin !== "null";
+      const apiBaseUrl = (
+        isHttpOrigin ? window.location.origin : (data.api_base_url || "http://127.0.0.1:8765")
+      ).replace(/\/+$/, "");
 
       let citations = data.citations || [];
       let figures = data.figures || [];
@@ -842,7 +855,10 @@
         }
         const c = citations[idx];
         Array.from(citationListEl.children).forEach((el, i) => {
-          el.classList.toggle("active", i === idx);
+          const btn = el.querySelector("button") || el;
+          const isActive = i === idx;
+          btn.classList.toggle("active", isActive);
+          btn.setAttribute("aria-pressed", isActive ? "true" : "false");
         });
         pageIndEl.textContent = c.doc_name + " // Section: " + c.section + " // Page " + c.page_number;
         snippetEl.textContent = "[" + c.chunk_id + "] " + c.text;
@@ -905,17 +921,25 @@
         resetFigureView();
         if (!figures.length) {
           carouselImgEl.style.display = "none";
+          carouselEmptyEl.textContent = "No extracted schematics linked to current query.";
           carouselEmptyEl.style.display = "block";
           carouselCaptionEl.textContent = "No extracted visual schematics associated with this response.";
           carouselCounterEl.textContent = "0 / 0";
           return;
         }
-        figIndex = (idx + figures.length) % figures.length;
+        figIndex = ((idx % figures.length) + figures.length) % figures.length;
         const fig = figures[figIndex];
-        carouselImgEl.src = fig.image_uri;
-        carouselImgEl.style.display = "block";
-        carouselEmptyEl.style.display = "none";
-        carouselCaptionEl.textContent = fig.label + " (" + fig.doc_name + ", Page " + fig.page_number + ")";
+        if (fig && fig.image_uri) {
+          carouselImgEl.src = fig.image_uri;
+          carouselImgEl.style.display = "block";
+          carouselEmptyEl.style.display = "none";
+        } else {
+          carouselImgEl.removeAttribute("src");
+          carouselImgEl.style.display = "none";
+          carouselEmptyEl.textContent = "Visual image unavailable for this figure.";
+          carouselEmptyEl.style.display = "block";
+        }
+        carouselCaptionEl.textContent = (fig.label || "Extracted Figure") + " (" + (fig.doc_name || "document") + ", Page " + (fig.page_number || 1) + ")";
         carouselCounterEl.textContent = (figIndex + 1) + " / " + figures.length;
       }
 
@@ -1502,9 +1526,13 @@
         citationListEl.innerHTML = "";
         citations.forEach((c, idx) => {
           const li = document.createElement("li");
-          li.className = "citation-chip" + (idx === 0 ? " active" : "");
-          li.textContent = c.doc_name + " | Sec: " + c.section + " | p." + c.page_number;
-          li.addEventListener("click", () => selectCitation(idx));
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "citation-chip" + (idx === 0 ? " active" : "");
+          btn.setAttribute("aria-pressed", idx === 0 ? "true" : "false");
+          btn.textContent = c.doc_name + " | Sec: " + c.section + " | p." + c.page_number;
+          btn.addEventListener("click", () => selectCitation(idx));
+          li.appendChild(btn);
           citationListEl.appendChild(li);
         });
         selectCitation(0);
@@ -2399,7 +2427,7 @@
         setProgressState(88, "Working on it: Indexing all " + builtChunks.length + " document chunks for grounded Q&A...", null);
         await nextFrame();
 
-        const kbSlug = customKbName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "uploaded_kb";
+        const kbSlug = customKbName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 128).replace(/_+$/, "") || "uploaded_kb";
         const topics = nodes.map((n) => n.label).filter((l) => l.length >= 4).slice(0, 6);
         const initialSchematicUri = renderProcedureSchematicCardDataUri(
           firstBodyChunk.section,
@@ -2475,6 +2503,7 @@
           "I am working on it - Reading '" + selectedFileObj.name + "' and building local grounding Knowledge Base..."
         );
 
+        let backendReachable = false;
         try {
           const contentBase64 = await readFileAsBase64(selectedFileObj);
           const uploadResp = await fetch(apiBaseUrl + "/api/upload", {
@@ -2486,9 +2515,15 @@
               kb_name: customKbName
             })
           });
+          backendReachable = true;
 
           if (!uploadResp.ok) {
-            throw new Error("Backend upload returned status " + uploadResp.status);
+            let errDetail = "Backend upload returned status " + uploadResp.status;
+            try {
+              const errJson = await uploadResp.json();
+              if (errJson && errJson.message) errDetail = String(errJson.message);
+            } catch (e) {}
+            throw new Error(errDetail);
           }
 
           const startJob = await uploadResp.json();
@@ -2496,7 +2531,10 @@
           setProgressState(startJob.progress || 20, startJob.stage_message || "Parsing document...", null);
 
           let finalJob = startJob;
-          while (finalJob.status === "running") {
+          let pollCount = 0;
+          const MAX_POLLS = 600;
+          while (finalJob.status === "running" && pollCount < MAX_POLLS) {
+            pollCount += 1;
             await new Promise((r) => setTimeout(r, 280));
             const pollResp = await fetch(apiBaseUrl + "/api/job/" + encodeURIComponent(jobId));
             if (!pollResp.ok) break;
@@ -2512,9 +2550,29 @@
           }
           throw new Error(finalJob.stage_message || "Backend job did not complete.");
         } catch (backendErr) {
-          const fallbackPayload = await runClientFallbackUploadAndBuild(selectedFileObj, customKbName);
-          applyDashboardPayload(fallbackPayload);
-          promptEditInputEl.focus();
+          if (backendReachable) {
+            setProgressState(
+              100,
+              "Upload failed: " + (backendErr && backendErr.message ? backendErr.message : String(backendErr)),
+              "Document ingestion failed"
+            );
+            workspaceStepIndEl.textContent = "Step 1: Upload Single Document (Retry Required)";
+            uploadPanelEl.style.display = "block";
+            return;
+          }
+          try {
+            const fallbackPayload = await runClientFallbackUploadAndBuild(selectedFileObj, customKbName);
+            applyDashboardPayload(fallbackPayload);
+            promptEditInputEl.focus();
+          } catch (fallbackErr) {
+            setProgressState(
+              100,
+              "In-browser indexing failed: " + (fallbackErr && fallbackErr.message ? fallbackErr.message : String(fallbackErr)),
+              "Document ingestion failed"
+            );
+            workspaceStepIndEl.textContent = "Step 1: Upload Single Document (Retry Required)";
+            uploadPanelEl.style.display = "block";
+          }
         }
       });
 
@@ -2736,13 +2794,24 @@
             })
           });
           if (!resp.ok) {
-            throw new Error("Backend query status " + resp.status);
+            let errDetail = "Backend query status " + resp.status;
+            try {
+              const errJson = await resp.json();
+              if (errJson && errJson.message) errDetail = String(errJson.message);
+            } catch (e) {}
+            throw new Error(errDetail);
           }
           const queryPayload = await resp.json();
           applyDashboardPayload(queryPayload);
         } catch (err) {
           if (inBrowserKbStore && inBrowserKbStore.chunks && inBrowserKbStore.chunks.length) {
             await runClientFallbackQuery(queryText, inBrowserKbStore);
+          } else {
+            queryDisplayBoxEl.textContent = "Query: " + queryText;
+            groundingBadgeEl.className = "status-badge status-abstained";
+            groundingBadgeEl.textContent = "ERROR";
+            synthesizedAnswerEl.textContent =
+              "Query failed: " + (err && err.message ? err.message : String(err));
           }
         } finally {
           btnSubmitPromptEl.disabled = false;
@@ -2761,8 +2830,8 @@
       // Mouse Interaction: Drag Node, Pan Viewport, Hover & Click to Inspect
       function getCanvasPos(evt) {
         const rect = canvas.getBoundingClientRect();
-        const scaleX = canvas.width / rect.width;
-        const scaleY = canvas.height / rect.height;
+        const scaleX = canvas.width / (rect.width || 1);
+        const scaleY = canvas.height / (rect.height || 1);
         return {
           x: (evt.clientX - rect.left) * scaleX,
           y: (evt.clientY - rect.top) * scaleY

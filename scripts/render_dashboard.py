@@ -13,6 +13,7 @@ import base64
 import html
 import json
 import logging
+import math
 from pathlib import Path
 import re
 import sys
@@ -33,6 +34,7 @@ from scripts import (
     resolve_safe_kb_dir,
     to_relative_path,
 )
+from scripts.llm_client import parse_bool
 from scripts.query_engine import execute_query
 
 logging.basicConfig(
@@ -222,6 +224,26 @@ def _write_kb_snapshot(store_dir: Path, kb_id: str, query_id: str, rendered: str
     return to_relative_path(kb_snapshot_path)
 
 
+def _coerce_finite_float(value: Any, default: float = 0.0) -> float:
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return default
+    return parsed if math.isfinite(parsed) else default
+
+
+def _coerce_nonneg_int(value: Any, default: int) -> int:
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(0, parsed)
+
+
 def render_dashboard(
     query_result: dict[str, Any],
     output_html_path: Path = Path("dashboard.html"),
@@ -232,9 +254,11 @@ def render_dashboard(
     """Render standalone dashboard.html from a query_engine result dictionary or empty state."""
     resolved_tpl = resolve_project_file(template_path)
     try:
-        template_html = resolved_tpl.read_text(encoding="utf-8")
+        template_html = resolved_tpl.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         return error_response(2, "TEMPLATE_NOT_FOUND", f"Dashboard template not found at {template_path}")
+    except OSError as exc:
+        return error_response(2, "TEMPLATE_READ_ERROR", f"Could not read dashboard template at {template_path}: {exc}")
 
     dashboard_mode = str(query_result.get("dashboard_mode", "populated"))
     is_empty = dashboard_mode == "empty"
@@ -255,21 +279,44 @@ def render_dashboard(
     user_query = str(query_result.get("query", default_query))
     answer_text = str(query_result.get("display_answer") or query_result.get("answer", default_answer))
 
-    abstained = bool(query_result.get("abstained", False))
+    try:
+        abstained = parse_bool(query_result.get("abstained"), default=False)
+    except ValueError as exc:
+        return error_response(2, "INVALID_RESULT_JSON", f"Invalid 'abstained' flag: {exc}")
     grounding_status, status_class = resolve_status_badge(
         is_empty, query_result.get("grounding_status"), abstained
     )
-    top_score = f"{float(query_result.get('top_score', 0.0)):.4f}"
+    top_score_val = _coerce_finite_float(query_result.get("top_score"), default=0.0)
+    top_score = f"{top_score_val:.4f}"
+
+    raw_citations = query_result.get("citations")
+    citations_in = [c for c in raw_citations if isinstance(c, dict)] if isinstance(raw_citations, list) else []
+    raw_figures = query_result.get("figures")
+    figures_in = [f for f in raw_figures if isinstance(f, dict)] if isinstance(raw_figures, list) else []
 
     uri_cache: dict[str, str] = {}
     enriched_citations = enrich_citations(
-        query_result.get("citations", []), store_dir=store_dir, kb_id=kb_id, uri_cache=uri_cache
+        citations_in, store_dir=store_dir, kb_id=kb_id, uri_cache=uri_cache
     )
     enriched_figures = enrich_figures(
-        query_result.get("figures", []), store_dir=store_dir, kb_id=kb_id, uri_cache=uri_cache
+        figures_in, store_dir=store_dir, kb_id=kb_id, uri_cache=uri_cache
     )
 
-    subgraph = query_result.get("subgraph", {"nodes": [], "edges": []})
+    raw_subgraph = query_result.get("subgraph")
+    subgraph_nodes = (
+        raw_subgraph.get("nodes")
+        if isinstance(raw_subgraph, dict) and isinstance(raw_subgraph.get("nodes"), list)
+        else []
+    )
+    subgraph_edges = (
+        raw_subgraph.get("edges")
+        if isinstance(raw_subgraph, dict) and isinstance(raw_subgraph.get("edges"), list)
+        else []
+    )
+    subgraph = {"nodes": subgraph_nodes, "edges": subgraph_edges}
+
+    raw_kg_facts = query_result.get("kg_facts")
+    raw_topics = query_result.get("corpus_topics")
     dashboard_payload = {
         "dashboard_mode": dashboard_mode,
         "api_base_url": api_base_url,
@@ -281,19 +328,22 @@ def render_dashboard(
         "abstained": abstained,
         "grounding_status": grounding_status,
         "status_class": status_class,
-        "top_score": float(query_result.get("top_score", 0.0)),
+        "top_score": top_score_val,
         "answer": answer_text,
         "citations": enriched_citations,
         "figures": enriched_figures,
         "subgraph": subgraph,
-        "kg_facts": query_result.get("kg_facts", []),
-        "corpus_topics": query_result.get("corpus_topics", []),
-        "chunk_count": int(query_result.get("chunk_count", len(enriched_citations))),
-        "node_count": int(query_result.get("node_count", len(subgraph.get("nodes", [])))),
-        "edge_count": int(query_result.get("edge_count", len(subgraph.get("edges", [])))),
+        "kg_facts": raw_kg_facts if isinstance(raw_kg_facts, list) else [],
+        "corpus_topics": raw_topics if isinstance(raw_topics, list) else [],
+        "chunk_count": _coerce_nonneg_int(query_result.get("chunk_count"), len(enriched_citations)),
+        "node_count": _coerce_nonneg_int(query_result.get("node_count"), len(subgraph_nodes)),
+        "edge_count": _coerce_nonneg_int(query_result.get("edge_count"), len(subgraph_edges)),
     }
 
-    safe_json = json.dumps(dashboard_payload, indent=2).translate(_SCRIPT_JSON_ESCAPE_TABLE)
+    try:
+        safe_json = json.dumps(dashboard_payload, indent=2, allow_nan=False).translate(_SCRIPT_JSON_ESCAPE_TABLE)
+    except ValueError as exc:
+        return error_response(2, "INVALID_RESULT_JSON", f"Dashboard payload contains non-JSON-compliant values: {exc}")
     replacements = {
         "{{KB_NAME}}": html.escape(kb_name, quote=True),
         "{{KB_ID}}": html.escape(kb_id, quote=True),

@@ -13,11 +13,13 @@ import base64
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import ipaddress
 from itertools import islice
 import json
 import logging
 from pathlib import Path
 import re
+import socket
 import sys
 import threading
 from typing import Any
@@ -73,8 +75,16 @@ _ACTIVE_STATE: dict[str, Any] = {
 
 
 def _format_base_url(host: str, port: int) -> str:
-    url_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+    client_host = "127.0.0.1" if host == "0.0.0.0" else ("::1" if host == "::" else host)
+    url_host = f"[{client_host}]" if ":" in client_host and not client_host.startswith("[") else client_host
     return f"http://{url_host}:{port}"
+
+
+def _is_ipv6_host(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host.strip("[]")).version == 6
+    except ValueError:
+        return False
 
 
 def _allowed_cors_origin(origin: str | None, port: int) -> str | None:
@@ -84,7 +94,7 @@ def _allowed_cors_origin(origin: str | None, port: int) -> str | None:
     cleaned = origin.strip()
     try:
         parsed = urllib.parse.urlparse(cleaned)
-        origin_port = parsed.port or 80
+        origin_port = 80 if parsed.port is None else parsed.port
     except ValueError:
         return None
     if (
@@ -103,7 +113,8 @@ def _allowed_cors_origin(origin: str | None, port: int) -> str | None:
 
 
 def _sanitize_filename(filename: str) -> str:
-    base = Path(filename or "uploaded_document.pdf").name
+    raw = filename or "uploaded_document.pdf"
+    base = re.split(r"[\\/]", raw)[-1]
     cleaned = _SAFE_FILENAME_RE.sub("_", base).strip("._")
     return cleaned or "uploaded_document.pdf"
 
@@ -361,12 +372,15 @@ def _execute_upload_job(
             store_dir=store_dir,
             api_base_url=api_base_url,
         )
-        render_dashboard(
+        r_code, r_res = render_dashboard(
             query_result=ready_payload,
             output_html_path=dashboard_html_path,
             store_dir=store_dir,
             api_base_url=api_base_url,
         )
+        if r_code != 0:
+            fail_job(r_res.get("message", "Failed to render dashboard."), r_res)
+            return
         with s_lock:
             state_dict["active_kb_id"] = kb_id
             state_dict["active_kb_name"] = kb_name
@@ -566,12 +580,14 @@ def execute_interactive_query(
         "corpus_topics": corpus_topics,
     }
 
-    render_dashboard(
+    r_code, r_res = render_dashboard(
         query_result=q_res_enriched,
         output_html_path=dashboard_html_path,
         store_dir=store_dir,
         api_base_url=api_base_url,
     )
+    if r_code != 0:
+        return r_code, r_res
     return 0, q_res_enriched
 
 
@@ -616,8 +632,13 @@ class _DashboardHTTPServer(ThreadingHTTPServer):
     ctx: _ServerContext
 
 
+class _DashboardHTTPServerV6(_DashboardHTTPServer):
+    address_family = socket.AF_INET6
+
+
 class _DashboardRequestHandler(BaseHTTPRequestHandler):
     server: _DashboardHTTPServer
+    timeout = 30
 
     def log_message(self, fmt: str, *args: Any) -> None:
         LOGGER.info("%s - %s", self.address_string(), fmt % args)
@@ -824,9 +845,11 @@ def create_dashboard_server(
     start_empty: bool = True,
 ) -> ThreadingHTTPServer:
     """Create and configure a ThreadingHTTPServer for interactive UI uploads and queries."""
-    server = _DashboardHTTPServer((host, port), _DashboardRequestHandler)
+    bind_host = host.strip("[]")
+    server_cls = _DashboardHTTPServerV6 if _is_ipv6_host(bind_host) else _DashboardHTTPServer
+    server = server_cls((bind_host, port), _DashboardRequestHandler)
     actual_port = server.server_address[1]
-    actual_api_base_url = _format_base_url(host, actual_port)
+    actual_api_base_url = _format_base_url(bind_host, actual_port)
     server.ctx = _ServerContext(
         store_dir=store_dir,
         manifest_path=manifest_path,

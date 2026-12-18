@@ -35,6 +35,7 @@ from scripts import (
     DEFAULT_VECTOR_CONFIG_PATH,
     JsonLoadError,
     error_response,
+    extract_chunks_and_figures,
     load_json_object,
     load_vector_config,
     resolve_safe_kb_dir,
@@ -172,12 +173,18 @@ def index_vectors(
             "INVALID_CHUNKS",
             f"Invalid chunks.json at {chunks_path}",
         )
+        chunks, _ = extract_chunks_and_figures(chunks_payload, chunks_path)
     except JsonLoadError as exc:
         return error_response(exc.exit_code, exc.error_code, exc.message, LOGGER)
 
     cfg = load_vector_config(config_path, LOGGER)
+    raw_emb_cfg = cfg.get("embedding_config")
+    emb_cfg = raw_emb_cfg if isinstance(raw_emb_cfg, dict) else {}
     try:
-        dim = int(cfg.get("embedding_config", {}).get("embedding_dimension", 384))
+        raw_dim = emb_cfg.get("embedding_dimension", 384)
+        if isinstance(raw_dim, bool):
+            raise TypeError("embedding_dimension must be an integer, not a boolean")
+        dim = int(raw_dim)
     except (TypeError, ValueError):
         dim = 384
     if dim <= 0:
@@ -188,17 +195,17 @@ def index_vectors(
             LOGGER,
         )
 
-    chunks: list[dict[str, Any]] = chunks_payload.get("chunks", [])
     matrix = np.zeros((len(chunks), dim), dtype=np.float32)
     db_path = kb_dir / "vectors.db"
     npy_path = kb_dir / "vectors.npy"
 
-    with tempfile.NamedTemporaryFile(dir=kb_dir, prefix=".vectors_", suffix=".db.tmp", delete=False) as tf_db:
-        tmp_db = Path(tf_db.name)
-    with tempfile.NamedTemporaryFile(dir=kb_dir, prefix=".vectors_", suffix=".npy.tmp", delete=False) as tf_npy:
-        tmp_npy = Path(tf_npy.name)
-
+    tmp_db: Path | None = None
+    tmp_npy: Path | None = None
     try:
+        with tempfile.NamedTemporaryFile(dir=kb_dir, prefix=".vectors_", suffix=".db.tmp", delete=False) as tf_db:
+            tmp_db = Path(tf_db.name)
+        with tempfile.NamedTemporaryFile(dir=kb_dir, prefix=".vectors_", suffix=".npy.tmp", delete=False) as tf_npy:
+            tmp_npy = Path(tf_npy.name)
         with closing(sqlite3.connect(str(tmp_db))) as conn:
             cur = conn.cursor()
             cur.execute(
@@ -248,8 +255,10 @@ def index_vectors(
         os.replace(tmp_db, db_path)
         os.replace(tmp_npy, npy_path)
     except Exception:
-        tmp_db.unlink(missing_ok=True)
-        tmp_npy.unlink(missing_ok=True)
+        if tmp_db is not None:
+            tmp_db.unlink(missing_ok=True)
+        if tmp_npy is not None:
+            tmp_npy.unlink(missing_ok=True)
         raise
 
     summary = {

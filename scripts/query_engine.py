@@ -36,6 +36,7 @@ from scripts import (
     JsonLoadError,
     atomic_write_json,
     error_response,
+    extract_chunks_and_figures,
     is_safe_id,
     load_json_object,
     load_manifest,
@@ -217,7 +218,10 @@ def _select_matched_figures(
     cited_doc_names = {c["doc_name"] for c in citations_list}
     candidate_figs: list[tuple[tuple[int, int, int], int, int, dict[str, Any]]] = []
     for idx, fig in enumerate(figures):
-        is_exact_link = fig.get("media_path") in linked_figure_paths
+        media_path = fig.get("media_path")
+        if not isinstance(media_path, str) or not media_path.strip():
+            continue
+        is_exact_link = media_path in linked_figure_paths
         if not (is_exact_link or fig.get("doc_name") in cited_doc_names):
             continue
         fig_page = int(fig.get("page_number", 1))
@@ -227,13 +231,13 @@ def _select_matched_figures(
     top_figs = heapq.nsmallest(6, candidate_figs, key=lambda item: (item[0], item[1]))
     matched_figures = [
         {
-            "id": fig["id"],
-            "label": fig["label"],
-            "doc_name": fig["doc_name"],
+            "id": fig.get("id", f"fig_{idx + 1}"),
+            "label": fig.get("label", "Extracted Figure"),
+            "doc_name": fig.get("doc_name", ""),
             "page_number": fig_page,
             "image_path": to_relative_path(kb_dir / fig["media_path"]),
         }
-        for _, _, fig_page, fig in top_figs
+        for _, idx, fig_page, fig in top_figs
     ]
 
     # Include the cited page snapshot if no embedded schematic was on the exact cited page
@@ -290,7 +294,12 @@ def resolve_target_kb(
     kb_name: str | None = None,
 ) -> tuple[str | None, dict[str, Any] | None]:
     """Resolve or disambiguate the target Knowledge Base from storage_manifest.json."""
-    kbs: dict[str, Any] = manifest.get("knowledge_bases", {})
+    raw_kbs = manifest.get("knowledge_bases")
+    kbs: dict[str, Any] = (
+        {k: v for k, v in raw_kbs.items() if isinstance(v, dict)}
+        if isinstance(raw_kbs, dict)
+        else {}
+    )
     if not kbs:
         return None, {
             "status": "error",
@@ -396,6 +405,8 @@ def _load_vectors_from_sqlite(
     dim: int,
     errors: list[str],
 ) -> np.ndarray | None:
+    if not db_path.exists():
+        return None
     mat = np.zeros((chunk_count, dim), dtype=np.float32)
     loaded_rows: set[int] = set()
     try:
@@ -404,18 +415,21 @@ def _load_vectors_from_sqlite(
             for row_idx, emb_dim, blob in conn.execute(
                 "SELECT row_idx, embedding_dim, vector_blob FROM chunk_vectors ORDER BY row_idx ASC"
             ):
+                if (
+                    not isinstance(row_idx, int)
+                    or isinstance(row_idx, bool)
+                    or not isinstance(blob, (bytes, bytearray, memoryview))
+                ):
+                    errors.append(f"vectors.db contains malformed row types at row_idx={row_idx!r}")
+                    return None
                 if emb_dim != dim or len(blob) != dim * 4:
-                    raise ValueError(
+                    errors.append(
                         f"vectors.db dimension mismatch at row {row_idx}: expected {dim}, got {emb_dim} ({len(blob)} bytes)"
                     )
+                    return None
                 if 0 <= row_idx < chunk_count:
                     mat[row_idx] = np.frombuffer(blob, dtype=np.float32)
                     loaded_rows.add(row_idx)
-    except sqlite3.OperationalError as exc:
-        if "unable to open database file" in str(exc).lower():
-            return None
-        errors.append(f"vectors.db unreadable: {exc}")
-        return None
     except sqlite3.Error as exc:
         errors.append(f"vectors.db unreadable: {exc}")
         return None
@@ -462,8 +476,24 @@ def expand_2hop_subgraph(
     max_nodes: int = 40,
 ) -> tuple[dict[str, float], dict[str, Any]]:
     """Perform 2-hop Knowledge Graph expansion and compute chunk graph centrality boosts."""
-    nodes: list[dict[str, Any]] = kg_data.get("nodes", [])
-    links: list[dict[str, Any]] = kg_data.get("links", [])
+    raw_nodes = kg_data.get("nodes")
+    raw_links = kg_data.get("links")
+    nodes: list[dict[str, Any]] = (
+        [n for n in raw_nodes if isinstance(n, dict) and isinstance(n.get("id"), str)]
+        if isinstance(raw_nodes, list)
+        else []
+    )
+    links: list[dict[str, Any]] = (
+        [
+            e
+            for e in raw_links
+            if isinstance(e, dict)
+            and isinstance(e.get("source"), str)
+            and isinstance(e.get("target"), str)
+        ]
+        if isinstance(raw_links, list)
+        else []
+    )
 
     # Identify seed nodes first so we skip building the adjacency list when no seeds match
     seed_nodes = {n["id"] for n in nodes if _is_seed_node(n, seed_chunk_ids, query_terms)}
@@ -649,22 +679,26 @@ def execute_query(
         return error_response(2, "INVALID_KB_ID", str(exc))
 
     kb_entry = manifest["knowledge_bases"][resolved_kb_id]
+    chunks_path = kb_dir / "chunks.json"
     try:
         chunks_payload = load_json_object(
-            kb_dir / "chunks.json",
+            chunks_path,
             "KB_CORRUPTED",
             f"Missing chunks.json in {kb_dir}",
             "KB_CORRUPTED",
             f"Invalid chunks.json in {kb_dir}",
         )
+        chunks, figures = extract_chunks_and_figures(
+            chunks_payload, chunks_path, invalid_code="KB_CORRUPTED"
+        )
     except JsonLoadError as exc:
         return error_response(exc.exit_code, exc.error_code, exc.message)
 
-    chunks: list[dict[str, Any]] = chunks_payload.get("chunks", [])
-    figures: list[dict[str, Any]] = chunks_payload.get("figures", [])
     kg_data = read_json_or_empty(kb_dir / "knowledge_graph.json") or {"nodes": [], "links": []}
-    kb_node_count = len(kg_data.get("nodes", []))
-    kb_edge_count = len(kg_data.get("links", []))
+    kg_nodes = kg_data.get("nodes") if isinstance(kg_data.get("nodes"), list) else []
+    kg_links = kg_data.get("links") if isinstance(kg_data.get("links"), list) else []
+    kb_node_count = len(kg_nodes)
+    kb_edge_count = len(kg_links)
 
     rcfg = _load_retrieval_config(config_path)
     if rcfg.dim <= 0:

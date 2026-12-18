@@ -64,7 +64,13 @@ _W_TBL = f"{_W_NS}tbl"
 _W_TR = f"{_W_NS}tr"
 _W_TC = f"{_W_NS}tc"
 _W_T = f"{_W_NS}t"
-_DOCX_MEDIA_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+_DOCX_PASSTHROUGH_MAGIC: dict[str, tuple[bytes, bytes | None]] = {
+    ".png": (b"\x89PNG\r\n\x1a\n", None),
+    ".jpg": (b"\xff\xd8\xff", None),
+    ".jpeg": (b"\xff\xd8\xff", None),
+    ".webp": (b"RIFF", b"WEBP"),
+}
+_PNG_NATIVE_MODES = frozenset({"1", "L", "LA", "P", "RGB", "RGBA"})
 
 
 def compute_sha256(file_path: Path) -> str:
@@ -343,6 +349,29 @@ def _build_page_chunks(
     return chunks
 
 
+def _save_raster_as_png(raw_bytes: bytes, out_path: Path) -> bool:
+    """Decode raw raster image bytes via Pillow and write a valid PNG, returning True on success."""
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as pil_img:
+            img_to_save = pil_img if pil_img.mode in _PNG_NATIVE_MODES else pil_img.convert("RGB")
+            img_to_save.save(out_path, format="PNG")
+        return True
+    except Exception:
+        return False
+
+
+def _matches_passthrough_image_magic(raw_bytes: bytes, ext: str) -> bool:
+    spec = _DOCX_PASSTHROUGH_MAGIC.get(ext)
+    if spec is None:
+        return False
+    prefix, webp_marker = spec
+    if not raw_bytes.startswith(prefix):
+        return False
+    if webp_marker is not None:
+        return len(raw_bytes) >= 12 and raw_bytes[8:12] == webp_marker
+    return True
+
+
 def _extract_pdf_page_images(
     page: Any,
     media_dir: Path,
@@ -353,15 +382,14 @@ def _extract_pdf_page_images(
     """Extract embedded raster images from a single PDF page into media_dir."""
     page_figure_paths: list[str] = []
     page_figures: list[dict[str, Any]] = []
+    media_dir.mkdir(parents=True, exist_ok=True)
     try:
         for img_idx, image_file_object in enumerate(page.images):
             fig_filename = f"fig_{doc_slug}_p{page_num}_{img_idx + 1}.png"
             fig_out_path = media_dir / fig_filename
-            try:
-                with Image.open(io.BytesIO(image_file_object.data)) as pil_img:
-                    pil_img.save(fig_out_path, format="PNG")
-            except Exception:
-                fig_out_path.write_bytes(image_file_object.data)
+            if not _save_raster_as_png(image_file_object.data, fig_out_path):
+                LOGGER.debug("Skipping undecodable PDF image %d on %s p.%d", img_idx + 1, doc_name, page_num)
+                continue
             rel_fig_path = f"media/{fig_filename}"
             page_figure_paths.append(rel_fig_path)
             page_figures.append(
@@ -521,25 +549,36 @@ def _extract_docx_media(
     doc_name: str,
 ) -> tuple[list[str], list[dict[str, Any]]]:
     """Extract embedded word/media/* images from a .docx archive safely into media_dir."""
+    media_dir.mkdir(parents=True, exist_ok=True)
     media_root = media_dir.resolve()
     extracted_paths: list[str] = []
     figures: list[dict[str, Any]] = []
+    seen_stems: dict[str, int] = {}
     for member in zf.namelist():
         if not member.startswith("word/media/") or member.endswith("/"):
             continue
+        raw_bytes = zf.read(member)
         raw_ext = Path(member).suffix.lower()
-        ext = raw_ext if raw_ext in _DOCX_MEDIA_EXTS else ".png"
-        safe_stem = _DOCX_SAFE_STEM_RE.sub("_", Path(member).stem).strip("_") or "img"
-        fig_filename = f"fig_{doc_slug}_{safe_stem}{ext}"
+        passthrough = _matches_passthrough_image_magic(raw_bytes, raw_ext)
+        ext = raw_ext if passthrough else ".png"
+        base_stem = _DOCX_SAFE_STEM_RE.sub("_", Path(member).stem).strip("_") or "img"
+        count = seen_stems.get(base_stem, 0) + 1
+        seen_stems[base_stem] = count
+        unique_stem = base_stem if count == 1 else f"{base_stem}_{count}"
+        fig_filename = f"fig_{doc_slug}_{unique_stem}{ext}"
         out_fig = (media_root / fig_filename).resolve()
         if not out_fig.is_relative_to(media_root):
             continue
-        out_fig.write_bytes(zf.read(member))
+        if passthrough:
+            out_fig.write_bytes(raw_bytes)
+        elif not _save_raster_as_png(raw_bytes, out_fig):
+            LOGGER.debug("Skipping non-raster or undecodable DOCX media %s in %s", member, doc_name)
+            continue
         rel_fig = f"media/{fig_filename}"
         extracted_paths.append(rel_fig)
         figures.append(
             {
-                "id": f"fig_{doc_slug}_{safe_stem}",
+                "id": f"fig_{doc_slug}_{unique_stem}",
                 "label": f"Embedded Schematic ({doc_name})",
                 "doc_name": doc_name,
                 "page_number": 1,
@@ -709,10 +748,15 @@ def ingest_documents(
     valid_files: list[tuple[str, Path, str]] = []
 
     for source_key, fpath in _build_source_keys(candidate_files, input_paths):
-        if fpath.stat().st_size == 0:
-            corrupted_files.append(f"{source_key} (zero-byte file)")
+        try:
+            if fpath.stat().st_size == 0:
+                corrupted_files.append(f"{source_key} (zero-byte file)")
+                continue
+            file_sha = compute_sha256(fpath)
+        except OSError as exc:
+            LOGGER.warning("Unreadable document %s skipped: %s", source_key, exc)
+            corrupted_files.append(f"{source_key} ({exc})")
             continue
-        file_sha = compute_sha256(fpath)
         candidate_hashes[source_key] = file_sha
         valid_files.append((source_key, fpath, file_sha))
 
@@ -732,7 +776,7 @@ def ingest_documents(
     if (
         not force
         and not corrupted_files
-        and existing_entry
+        and isinstance(existing_entry, dict)
         and existing_entry.get("file_hashes") == candidate_hashes
         and chunks_path.exists()
     ):
@@ -748,10 +792,15 @@ def ingest_documents(
         }
 
     vector_cfg = load_vector_config(config_path, LOGGER)
-    chunking_cfg = vector_cfg.get("chunking_strategy", {})
+    raw_chunking_cfg = vector_cfg.get("chunking_strategy")
+    chunking_cfg = raw_chunking_cfg if isinstance(raw_chunking_cfg, dict) else {}
     try:
-        max_chars = int(chunking_cfg.get("max_chunk_chars", 900))
-        overlap_chars = int(chunking_cfg.get("chunk_overlap_chars", 120))
+        raw_max = chunking_cfg.get("max_chunk_chars", 900)
+        raw_overlap = chunking_cfg.get("chunk_overlap_chars", 120)
+        if isinstance(raw_max, bool) or isinstance(raw_overlap, bool):
+            raise TypeError("chunking values must be integers, not booleans")
+        max_chars = int(raw_max)
+        overlap_chars = int(raw_overlap)
     except (TypeError, ValueError) as exc:
         LOGGER.warning("Could not parse chunking_strategy (%s); using defaults.", exc)
         max_chars, overlap_chars = 900, 120
@@ -809,6 +858,12 @@ def ingest_documents(
         "figures": all_figures,
     }
     atomic_write_json(chunks_path, chunks_payload)
+    # Invalidate stale vector indexes so query_engine fails closed until index_vectors.py re-runs.
+    for stale_vec in (kb_dir / "vectors.npy", kb_dir / "vectors.db"):
+        try:
+            stale_vec.unlink(missing_ok=True)
+        except OSError as exc:
+            LOGGER.warning("Could not remove stale vector index %s: %s", stale_vec.name, exc)
 
     manifest_store_path = (
         to_relative_path(kb_dir)

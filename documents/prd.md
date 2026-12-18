@@ -100,7 +100,7 @@ The **Localized Document Knowledge Base and Visual Q&A Skill (`local-doc-kb`)** 
   `I cannot answer this question based on the provided document(s).`
 
 ### 3.4 Visual Verification Dashboard (`scripts/render_dashboard.py`, `scripts/serve_dashboard.py` & `assets/dashboard_template.html`)
-* **Header Bar:** Displays `Document Knowledge Explorer - {{KB_NAME}}`, Knowledge Base metadata, a Light/Dark theme toggle button (`[Theme: Light]` / `[Theme: Dark]`), and the `AWAITING UPLOAD` / `KB READY` / `GROUNDED` / `ABSTAINED` status badge.
+* **Header Bar:** Displays `Document Knowledge Explorer - {{KB_NAME}}`, Knowledge Base metadata, an icon-only 3-way Light / Dark / System theme selector (`#themeSelector`), and the `AWAITING UPLOAD` / `KB READY` / `GROUNDED` / `ABSTAINED` status badge.
 * **Interactive Single-File Upload & Prompt Studio:** Allows uploading a single document directly in the browser (both via the local HTTP server `/api/upload` and standalone `file://` in-browser PDF.js/text indexing), displays live progress stages while building the Knowledge Base, and reveals the **Prompt Edit Box** once ready.
 * **Panel 1 (Grounded Answer Summary & Citations):** Shows the query, `Grounding Policy: Self-Contained Uploaded Document Only`, the document's induced topics, the clean grounded answer (`display_answer`), and clickable citation chips.
 * **Panel 2 (Source Document Page Viewer):** Displays the rendered page image with a percentage-positioned bounding box highlighting the cited passage.

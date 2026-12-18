@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -26,6 +27,7 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 _OLLAMA_MODEL_CACHE_TTL_SEC = 30.0
 _OLLAMA_MODEL_CACHE_MAX = 8
+_ollama_model_cache_lock = threading.Lock()
 _ollama_model_cache: dict[str, tuple[float, str]] = {}
 
 MANDATORY_ABSTENTION_MESSAGE = (
@@ -45,9 +47,15 @@ _QUERY_STOPWORDS = frozenset({
 
 
 def _validate_http_url(url: str) -> urllib.parse.ParseResult:
-    """Validate that url uses http or https with a non-empty hostname."""
+    """Validate that url uses http or https with a non-empty hostname and valid optional port."""
+    if not isinstance(url, str):
+        raise ValueError(f"Unsupported or invalid URL (only http/https allowed): {url!r}")
     parsed = urllib.parse.urlparse(url.strip())
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"Unsupported or invalid URL port: {url!r}") from exc
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or (port is not None and port <= 0):
         raise ValueError(f"Unsupported or invalid URL (only http/https allowed): {url!r}")
     return parsed
 
@@ -65,7 +73,9 @@ def parse_bool(value: Any, default: bool = True) -> bool:
         if norm in {"false", "0", "no", "off", ""}:
             return False
         raise ValueError(f"Invalid boolean value: {value!r}")
-    return bool(value)
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    raise ValueError(f"Invalid boolean value: {value!r}")
 
 
 def _open_http(req_or_url: urllib.request.Request | str, timeout: float):
@@ -136,20 +146,30 @@ def _call_remote_chat_api(
 def _discover_ollama_model(base: str) -> str | None:
     """Query a local Ollama server's /api/tags endpoint for its first installed model."""
     now = time.monotonic()
-    cached = _ollama_model_cache.get(base)
-    if cached is not None and (now - cached[0]) < _OLLAMA_MODEL_CACHE_TTL_SEC:
-        return cached[1]
+    with _ollama_model_cache_lock:
+        cached = _ollama_model_cache.get(base)
+        if cached is not None and (now - cached[0]) < _OLLAMA_MODEL_CACHE_TTL_SEC:
+            return cached[1]
     try:
         with _open_http(f"{base}/api/tags", timeout=1.5) as resp:
             tags_data = json.loads(resp.read().decode("utf-8"))
     except Exception:
         return None
-    for entry in tags_data.get("models", []):
-        name = entry.get("name", "")
+    if not isinstance(tags_data, dict):
+        return None
+    models = tags_data.get("models")
+    if not isinstance(models, list):
+        return None
+    for entry in models:
+        if not isinstance(entry, dict):
+            continue
+        raw_name = entry.get("name")
+        name = raw_name.strip() if isinstance(raw_name, str) else ""
         if name:
-            if len(_ollama_model_cache) >= _OLLAMA_MODEL_CACHE_MAX:
-                _ollama_model_cache.pop(next(iter(_ollama_model_cache)))
-            _ollama_model_cache[base] = (now, name)
+            with _ollama_model_cache_lock:
+                if len(_ollama_model_cache) >= _OLLAMA_MODEL_CACHE_MAX:
+                    _ollama_model_cache.pop(next(iter(_ollama_model_cache)))
+                _ollama_model_cache[base] = (now, name)
             return name
     return None
 
@@ -173,7 +193,11 @@ def _call_local_ollama(
     """Call a local Ollama server if running on the machine."""
     base = host.strip().rstrip("/")
     _validate_http_url(base)
-    selected_model = model or os.environ.get("OLLAMA_MODEL", "") or _discover_ollama_model(base)
+    selected_model = (
+        (model.strip() if isinstance(model, str) else "")
+        or os.environ.get("OLLAMA_MODEL", "").strip()
+        or _discover_ollama_model(base)
+    )
     if not selected_model:
         return None
 

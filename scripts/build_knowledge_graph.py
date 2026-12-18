@@ -33,6 +33,7 @@ import hashlib
 import heapq
 import json
 import logging
+import math
 from pathlib import Path
 import re
 import sys
@@ -50,6 +51,7 @@ from scripts import (
     JsonLoadError,
     atomic_write_json,
     error_response,
+    extract_chunks_and_figures,
     load_json_object,
     resolve_project_file,
     resolve_safe_kb_dir,
@@ -426,9 +428,9 @@ def export_corpus_digest(kb_id: str, store_dir: Path = DEFAULT_STORE_DIR) -> dic
             "INVALID_CHUNKS",
             f"Invalid chunks.json in {kb_dir}",
         )
+        chunks, _ = extract_chunks_and_figures(chunks_payload, chunks_path)
     except JsonLoadError as exc:
         return error_response(exc.exit_code, exc.error_code, exc.message)[1]
-    chunks = chunks_payload.get("chunks", [])
     profile = analyze_document_corpus(chunks)
     digest = {
         "kb_id": kb_id,
@@ -755,26 +757,43 @@ def _merge_agent_ontology(graph: _GraphBuilder, agent_ontology_path: Path) -> No
         f"Failed to load agent ontology {agent_ontology_path}",
     )
     try:
-        for anode in agent_ont.get("nodes", []):
-            if not isinstance(anode, dict) or not anode.get("id"):
-                raise ValueError("Each ontology node must be an object with a non-empty 'id'.")
+        raw_nodes = agent_ont.get("nodes", [])
+        raw_edges = agent_ont.get("edges", [])
+        if not isinstance(raw_nodes, list) or not isinstance(raw_edges, list):
+            raise ValueError("'nodes' and 'edges' must be lists.")
+        for anode in raw_nodes:
+            if not isinstance(anode, dict) or not isinstance(anode.get("id"), str) or not anode["id"].strip():
+                raise ValueError("Each ontology node must be an object with a non-empty string 'id'.")
+            node_id = anode["id"].strip()
             graph.add_node(
-                anode["id"],
-                anode.get("type", "COMPONENT"),
-                anode.get("label", anode["id"]),
-                doc_name=anode.get("doc_name", ""),
-                page_number=anode.get("page_number", 1),
-                chunk_id=anode.get("chunk_id", ""),
+                node_id,
+                str(anode.get("type") or "COMPONENT"),
+                str(anode.get("label") or node_id),
+                doc_name=str(anode.get("doc_name") or ""),
+                page_number=int(anode.get("page_number", 1)),
+                chunk_id=str(anode.get("chunk_id") or ""),
             )
-        for aedge in agent_ont.get("edges", []):
-            if not isinstance(aedge, dict) or not aedge.get("source") or not aedge.get("target"):
-                raise ValueError("Each ontology edge must be an object with 'source' and 'target'.")
+        for aedge in raw_edges:
+            if (
+                not isinstance(aedge, dict)
+                or not isinstance(aedge.get("source"), str)
+                or not aedge["source"].strip()
+                or not isinstance(aedge.get("target"), str)
+                or not aedge["target"].strip()
+            ):
+                raise ValueError("Each ontology edge must be an object with non-empty string 'source' and 'target'.")
+            raw_weight = aedge.get("weight", 1.0)
+            if isinstance(raw_weight, bool):
+                raise ValueError("Edge 'weight' must be numeric, not boolean.")
+            weight = float(raw_weight)
+            if not math.isfinite(weight):
+                raise ValueError("Edge 'weight' must be finite.")
             graph.add_edge(
-                aedge["source"],
-                aedge["target"],
-                aedge.get("relation", "PART_OF"),
-                weight=float(aedge.get("weight", 1.0)),
-                chunk_id=aedge.get("chunk_id", ""),
+                aedge["source"].strip(),
+                aedge["target"].strip(),
+                str(aedge.get("relation") or "PART_OF"),
+                weight=weight,
+                chunk_id=str(aedge.get("chunk_id") or ""),
             )
     except Exception as exc:
         raise JsonLoadError(
@@ -818,11 +837,9 @@ def build_knowledge_graph(
             "INVALID_CHUNKS",
             f"Invalid chunks.json at {chunks_path}",
         )
+        chunks, figures = extract_chunks_and_figures(chunks_payload, chunks_path)
     except JsonLoadError as exc:
         return error_response(exc.exit_code, exc.error_code, exc.message, LOGGER)
-
-    chunks: list[dict[str, Any]] = chunks_payload.get("chunks", [])
-    figures: list[dict[str, Any]] = chunks_payload.get("figures", [])
 
     # Pass 1: Distributional & Syntactic-Frame Document Understanding
     corpus_profile = analyze_document_corpus(chunks)
@@ -846,10 +863,32 @@ def build_knowledge_graph(
                 f"Failed to load domain profile {domain_profile_path}: 'induced_domain_concepts' must be a list.",
                 LOGGER,
             )
-        corpus_profile["induced_domain_concepts"].extend(extra_concepts)
-
-    profile_out_path = kb_dir / "document_profile.json"
-    atomic_write_json(profile_out_path, corpus_profile)
+        validated_concepts: list[dict[str, Any]] = []
+        for item in extra_concepts:
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("normalized"), str)
+                or not item["normalized"].strip()
+                or not isinstance(item.get("label"), str)
+                or not item["label"].strip()
+            ):
+                return error_response(
+                    2,
+                    "INVALID_DOMAIN_PROFILE",
+                    (
+                        f"Failed to load domain profile {domain_profile_path}: "
+                        "each item in 'induced_domain_concepts' must be an object with non-empty string 'normalized' and 'label'."
+                    ),
+                    LOGGER,
+                )
+            validated_concepts.append(
+                {
+                    **item,
+                    "normalized": item["normalized"].strip().lower(),
+                    "label": item["label"].strip(),
+                }
+            )
+        corpus_profile["induced_domain_concepts"].extend(validated_concepts)
 
     graph = _GraphBuilder()
     chunk_sec_ids, section_code_map, figure_num_map = _add_structural_nodes(graph, chunks, figures)
@@ -906,6 +945,8 @@ def build_knowledge_graph(
         "links": graph.edges,
     }
 
+    profile_out_path = kb_dir / "document_profile.json"
+    atomic_write_json(profile_out_path, corpus_profile)
     kg_out_path = kb_dir / "knowledge_graph.json"
     atomic_write_json(kg_out_path, graph_payload)
 

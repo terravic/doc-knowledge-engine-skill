@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
 import json
 import logging
 import os
@@ -40,9 +41,15 @@ def utc_now_iso() -> str:
 
 
 def slugify_kb_id(name: str) -> str:
-    """Convert a human-readable Knowledge Base name into a filesystem-safe ID."""
+    """Convert a human-readable Knowledge Base name into a filesystem-safe ID (<= 128 chars)."""
     cleaned = _SLUG_SEP_RE.sub("_", name.strip().lower()).strip("_")
-    return cleaned or "default_kb"
+    if not cleaned:
+        return "default_kb"
+    if len(cleaned) <= 128:
+        return cleaned
+    digest = hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:8]
+    prefix = cleaned[:119].rstrip("_")
+    return f"{prefix}_{digest}" if prefix else f"kb_{digest}"
 
 
 def is_safe_id(value: str) -> bool:
@@ -165,6 +172,36 @@ def load_json_object(
     return parsed
 
 
+def extract_chunks_and_figures(
+    chunks_payload: dict[str, Any],
+    source_path: Path,
+    invalid_code: str = "INVALID_CHUNKS",
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Validate and extract 'chunks' and optional 'figures' lists from a loaded chunks.json dict."""
+    raw_chunks = chunks_payload.get("chunks", [])
+    if not isinstance(raw_chunks, list) or not all(
+        isinstance(c, dict)
+        and isinstance(c.get("chunk_id"), str)
+        and c["chunk_id"].strip()
+        and isinstance(c.get("doc_name"), str)
+        and c["doc_name"].strip()
+        for c in raw_chunks
+    ):
+        raise JsonLoadError(
+            invalid_code,
+            f"Invalid chunks.json at {source_path}: 'chunks' must be a list of objects with non-empty 'chunk_id' and 'doc_name'.",
+        )
+    raw_figures = chunks_payload.get("figures", [])
+    if raw_figures is None:
+        raw_figures = []
+    if not isinstance(raw_figures, list) or not all(isinstance(f, dict) for f in raw_figures):
+        raise JsonLoadError(
+            invalid_code,
+            f"Invalid chunks.json at {source_path}: 'figures' must be a list of objects.",
+        )
+    return raw_chunks, raw_figures
+
+
 def load_vector_config(
     config_path: Path,
     logger: logging.Logger | None = None,
@@ -180,8 +217,10 @@ def load_manifest(
     """Load storage_manifest.json or return an initialized default structure."""
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
-        if isinstance(data, dict) and "knowledge_bases" in data:
+        if isinstance(data, dict) and isinstance(data.get("knowledge_bases"), dict):
             return data
+        if logger is not None:
+            logger.warning("Manifest %s missing valid 'knowledge_bases' object; reinitializing.", manifest_path)
     except FileNotFoundError:
         pass
     except (json.JSONDecodeError, OSError) as exc:
