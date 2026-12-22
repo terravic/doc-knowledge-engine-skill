@@ -378,71 +378,71 @@ def _load_vectors_from_npy(
     npy_path: Path,
     chunk_count: int,
     dim: int,
-    errors: list[str],
-) -> np.ndarray | None:
+) -> tuple[np.ndarray | None, str | None]:
     try:
         mat = np.load(str(npy_path))
     except FileNotFoundError:
-        return None
+        return None, None
     except Exception as exc:
-        errors.append(f"vectors.npy unreadable: {exc}")
-        return None
+        return None, f"vectors.npy unreadable: {exc}"
     if mat.ndim != 2 or mat.shape != (chunk_count, dim):
-        errors.append(
-            f"vectors.npy shape mismatch: expected ({chunk_count}, {dim}), got {mat.shape}"
-        )
-        return None
+        return None, f"vectors.npy shape mismatch: expected ({chunk_count}, {dim}), got {mat.shape}"
     mat_f32 = mat.astype(np.float32, copy=False)
     if not np.isfinite(mat_f32).all():
-        errors.append("vectors.npy contains non-finite (NaN/Inf) values")
-        return None
-    return mat_f32
+        return None, "vectors.npy contains non-finite (NaN/Inf) values"
+    return mat_f32, None
+
+
+def _read_sqlite_vector_rows(
+    cursor: sqlite3.Cursor,
+    mat: np.ndarray,
+    chunk_count: int,
+    dim: int,
+) -> tuple[int, str | None]:
+    """Stream and validate vector blobs from a SQLite cursor directly into mat."""
+    loaded_rows: set[int] = set()
+    for row_idx, emb_dim, blob in cursor:
+        if (
+            not isinstance(row_idx, int)
+            or isinstance(row_idx, bool)
+            or not isinstance(blob, (bytes, bytearray, memoryview))
+        ):
+            return 0, f"vectors.db contains malformed row types at row_idx={row_idx!r}"
+        if emb_dim != dim or len(blob) != dim * 4:
+            return 0, (
+                f"vectors.db dimension mismatch at row {row_idx}: expected {dim}, got {emb_dim} ({len(blob)} bytes)"
+            )
+        if 0 <= row_idx < chunk_count:
+            mat[row_idx] = np.frombuffer(blob, dtype=np.float32)
+            loaded_rows.add(row_idx)
+    return len(loaded_rows), None
 
 
 def _load_vectors_from_sqlite(
     db_path: Path,
     chunk_count: int,
     dim: int,
-    errors: list[str],
-) -> np.ndarray | None:
+) -> tuple[np.ndarray | None, str | None]:
     if not db_path.exists():
-        return None
+        return None, None
     mat = np.zeros((chunk_count, dim), dtype=np.float32)
-    loaded_rows: set[int] = set()
     try:
         uri = f"{db_path.resolve().as_uri()}?mode=ro"
         with closing(sqlite3.connect(uri, uri=True)) as conn:
-            for row_idx, emb_dim, blob in conn.execute(
+            cursor = conn.execute(
                 "SELECT row_idx, embedding_dim, vector_blob FROM chunk_vectors ORDER BY row_idx ASC"
-            ):
-                if (
-                    not isinstance(row_idx, int)
-                    or isinstance(row_idx, bool)
-                    or not isinstance(blob, (bytes, bytearray, memoryview))
-                ):
-                    errors.append(f"vectors.db contains malformed row types at row_idx={row_idx!r}")
-                    return None
-                if emb_dim != dim or len(blob) != dim * 4:
-                    errors.append(
-                        f"vectors.db dimension mismatch at row {row_idx}: expected {dim}, got {emb_dim} ({len(blob)} bytes)"
-                    )
-                    return None
-                if 0 <= row_idx < chunk_count:
-                    mat[row_idx] = np.frombuffer(blob, dtype=np.float32)
-                    loaded_rows.add(row_idx)
+            )
+            loaded_count, row_err = _read_sqlite_vector_rows(cursor, mat, chunk_count, dim)
     except sqlite3.Error as exc:
-        errors.append(f"vectors.db unreadable: {exc}")
-        return None
+        return None, f"vectors.db unreadable: {exc}"
 
-    if len(loaded_rows) != chunk_count:
-        errors.append(
-            f"vectors.db row count mismatch: expected {chunk_count}, loaded {len(loaded_rows)}"
-        )
-        return None
+    if row_err is not None:
+        return None, row_err
+    if loaded_count != chunk_count:
+        return None, f"vectors.db row count mismatch: expected {chunk_count}, loaded {loaded_count}"
     if not np.isfinite(mat).all():
-        errors.append("vectors.db contains non-finite (NaN/Inf) values")
-        return None
-    return mat
+        return None, "vectors.db contains non-finite (NaN/Inf) values"
+    return mat, None
 
 
 def load_vectors_matrix(kb_dir: Path, chunk_count: int, dim: int = 384) -> np.ndarray:
@@ -451,13 +451,15 @@ def load_vectors_matrix(kb_dir: Path, chunk_count: int, dim: int = 384) -> np.nd
         return np.zeros((0, dim), dtype=np.float32)
 
     errors: list[str] = []
-    mat = _load_vectors_from_npy(kb_dir / "vectors.npy", chunk_count, dim, errors)
-    if mat is not None:
-        return mat
-
-    mat = _load_vectors_from_sqlite(kb_dir / "vectors.db", chunk_count, dim, errors)
-    if mat is not None:
-        return mat
+    for loader, path in (
+        (_load_vectors_from_npy, kb_dir / "vectors.npy"),
+        (_load_vectors_from_sqlite, kb_dir / "vectors.db"),
+    ):
+        mat, err = loader(path, chunk_count, dim)
+        if mat is not None:
+            return mat
+        if err is not None:
+            errors.append(err)
 
     detail = "; ".join(errors) if errors else f"Neither vectors.npy nor vectors.db found in {kb_dir}"
     raise ValueError(f"Vector index missing or invalid (run index_vectors.py): {detail}")
@@ -467,6 +469,80 @@ def _is_seed_node(node: dict[str, Any], seed_chunk_ids: set[str], query_terms: s
     if seed_chunk_ids and not seed_chunk_ids.isdisjoint(node.get("chunk_ids", ())):
         return True
     return bool(query_terms) and not query_terms.isdisjoint(tokenize_terms(node.get("label", "")))
+
+
+def _traverse_2hop_bfs(
+    ordered_seeds: list[str],
+    adj: dict[str, list[dict[str, Any]]],
+    max_nodes: int,
+) -> tuple[dict[str, int], list[dict[str, Any]]]:
+    """Run deterministic 2-hop BFS across PYTHONHASHSEED values and collect traversed edges."""
+    visited_nodes: dict[str, int] = {nid: 0 for nid in ordered_seeds}
+    frontier = ordered_seeds
+    active_edges: list[dict[str, Any]] = []
+    seen_edge_keys: set[tuple[str, str, str]] = set()
+
+    for hop in range(1, 3):
+        next_frontier: set[str] = set()
+        for nid in frontier:
+            for edge in adj.get(nid, ()):
+                ekey = (edge["source"], edge["target"], edge.get("relation", "LINK"))
+                if ekey not in seen_edge_keys:
+                    seen_edge_keys.add(ekey)
+                    active_edges.append(edge)
+                neighbor = edge["target"] if edge["source"] == nid else edge["source"]
+                if neighbor in visited_nodes or len(visited_nodes) >= max_nodes:
+                    continue
+                visited_nodes[neighbor] = hop
+                next_frontier.add(neighbor)
+        frontier = sorted(next_frontier)
+
+    return visited_nodes, active_edges
+
+
+def _build_visual_subgraph(
+    visited_nodes: dict[str, int],
+    active_edges: list[dict[str, Any]],
+    node_map: dict[str, dict[str, Any]],
+    adj: dict[str, list[dict[str, Any]]],
+    max_nodes: int,
+) -> dict[str, Any]:
+    """Rank and project the 2-hop neighborhood into a compact visual subgraph payload."""
+    visual_limit = min(max_nodes, 16)
+    ranked_nids = sorted(
+        [nid for nid in visited_nodes if nid in node_map and node_map[nid].get("type") != "DOCUMENT"],
+        key=lambda nid: (
+            _TYPE_PRIORITY.get(node_map[nid].get("type", "ENTITY"), 8),
+            visited_nodes[nid],
+            -len(adj.get(nid, ())),
+            nid,
+        ),
+    )[:visual_limit]
+
+    subgraph_nodes = [
+        {
+            "id": nid,
+            "label": node_map[nid].get("label", nid),
+            "short_label": _make_short_label(node_map[nid]),
+            "type": node_map[nid].get("type", "ENTITY"),
+            "hop": visited_nodes[nid],
+            "doc_name": node_map[nid].get("doc_name", ""),
+            "page_number": node_map[nid].get("page_number", 1),
+            "chunk_ids": node_map[nid].get("chunk_ids", []),
+        }
+        for nid in ranked_nids
+    ]
+    allowed_ids = {n["id"] for n in subgraph_nodes}
+    subgraph_edges = [
+        {
+            "source": e["source"],
+            "target": e["target"],
+            "relation": e.get("relation", "LINK"),
+        }
+        for e in active_edges
+        if e["source"] in allowed_ids and e["target"] in allowed_ids
+    ]
+    return {"nodes": subgraph_nodes, "edges": subgraph_edges}
 
 
 def expand_2hop_subgraph(
@@ -510,33 +586,14 @@ def expand_2hop_subgraph(
         if dst in adj:
             adj[dst].append(edge)
 
-    # Deterministic 2-hop BFS traversal across PYTHONHASHSEED values
-    ordered_seeds = sorted(seed_nodes)
-    visited_nodes: dict[str, int] = {nid: 0 for nid in ordered_seeds}
-    frontier: list[str] = ordered_seeds
-    active_edges: list[dict[str, Any]] = []
-    seen_edge_keys: set[tuple[str, str, str]] = set()
-
-    for hop in range(1, 3):
-        next_frontier: set[str] = set()
-        for nid in frontier:
-            for edge in adj.get(nid, []):
-                ekey = (edge["source"], edge["target"], edge.get("relation", "LINK"))
-                if ekey not in seen_edge_keys:
-                    seen_edge_keys.add(ekey)
-                    active_edges.append(edge)
-                neighbor = edge["target"] if edge["source"] == nid else edge["source"]
-                if neighbor not in visited_nodes and len(visited_nodes) < max_nodes:
-                    visited_nodes[neighbor] = hop
-                    next_frontier.add(neighbor)
-        frontier = sorted(next_frontier)
+    visited_nodes, active_edges = _traverse_2hop_bfs(sorted(seed_nodes), adj, max_nodes)
 
     # Compute chunk centrality boosts based on participation in the 2-hop neighborhood
     chunk_graph_scores: dict[str, float] = {}
     for nid, hop_dist in visited_nodes.items():
         node_obj = node_map.get(nid, {})
         hop_weight = _HOP_WEIGHTS.get(hop_dist, _HOP_WEIGHTS[2])
-        for cid in node_obj.get("chunk_ids", []):
+        for cid in node_obj.get("chunk_ids", ()):
             chunk_graph_scores[cid] = chunk_graph_scores.get(cid, 0.0) + hop_weight
 
     if chunk_graph_scores:
@@ -544,42 +601,8 @@ def expand_2hop_subgraph(
         if max_cg > 0:
             chunk_graph_scores = {k: min(1.0, v / max_cg) for k, v in chunk_graph_scores.items()}
 
-    visual_limit = min(max_nodes, 16)
-    ranked_nids = sorted(
-        [nid for nid in visited_nodes if nid in node_map and node_map[nid].get("type") != "DOCUMENT"],
-        key=lambda nid: (
-            _TYPE_PRIORITY.get(node_map[nid].get("type", "ENTITY"), 8),
-            visited_nodes[nid],
-            -len(adj.get(nid, [])),
-            nid,
-        ),
-    )[:visual_limit]
-
-    subgraph_nodes = [
-        {
-            "id": nid,
-            "label": node_map[nid].get("label", nid),
-            "short_label": _make_short_label(node_map[nid]),
-            "type": node_map[nid].get("type", "ENTITY"),
-            "hop": visited_nodes[nid],
-            "doc_name": node_map[nid].get("doc_name", ""),
-            "page_number": node_map[nid].get("page_number", 1),
-            "chunk_ids": node_map[nid].get("chunk_ids", []),
-        }
-        for nid in ranked_nids
-    ]
-    allowed_ids = {n["id"] for n in subgraph_nodes}
-    subgraph_edges = [
-        {
-            "source": e["source"],
-            "target": e["target"],
-            "relation": e.get("relation", "LINK"),
-        }
-        for e in active_edges
-        if e["source"] in allowed_ids and e["target"] in allowed_ids
-    ]
-
-    return chunk_graph_scores, {"nodes": subgraph_nodes, "edges": subgraph_edges}
+    subgraph = _build_visual_subgraph(visited_nodes, active_edges, node_map, adj, max_nodes)
+    return chunk_graph_scores, subgraph
 
 
 def _score_and_fuse_chunks(
@@ -652,79 +675,12 @@ def _score_and_fuse_chunks(
     return top_candidates, subgraph_view
 
 
-def execute_query(
-    query: str,
-    kb_id: str | None = None,
-    kb_name: str | None = None,
-    top_k: int | None = None,
-    store_dir: Path = DEFAULT_STORE_DIR,
-    manifest_path: Path = DEFAULT_MANIFEST_PATH,
-    config_path: Path = DEFAULT_VECTOR_CONFIG_PATH,
-    llm_config: dict[str, Any] | None = None,
-) -> tuple[int, dict[str, Any]]:
-    """Run hybrid search, 2-hop graph expansion, and strict closed-book grounding validation."""
-    if kb_id is not None and not is_safe_id(kb_id):
-        return error_response(2, "INVALID_KB_ID", f"Invalid kb_id '{kb_id}': must match [A-Za-z0-9_-]{{1,128}}.")
-
-    manifest = load_manifest(manifest_path, LOGGER)
-    resolved_kb_id, disambig_or_err = resolve_target_kb(manifest, query, kb_id=kb_id, kb_name=kb_name)
-    if disambig_or_err is not None:
-        code = 2 if disambig_or_err.get("status") == "error" else 0
-        return code, disambig_or_err
-
-    assert resolved_kb_id is not None
-    try:
-        kb_dir = resolve_safe_kb_dir(store_dir, resolved_kb_id)
-    except ValueError as exc:
-        return error_response(2, "INVALID_KB_ID", str(exc))
-
-    kb_entry = manifest["knowledge_bases"][resolved_kb_id]
-    chunks_path = kb_dir / "chunks.json"
-    try:
-        chunks_payload = load_json_object(
-            chunks_path,
-            "KB_CORRUPTED",
-            f"Missing chunks.json in {kb_dir}",
-            "KB_CORRUPTED",
-            f"Invalid chunks.json in {kb_dir}",
-        )
-        chunks, figures = extract_chunks_and_figures(
-            chunks_payload, chunks_path, invalid_code="KB_CORRUPTED"
-        )
-    except JsonLoadError as exc:
-        return error_response(exc.exit_code, exc.error_code, exc.message)
-
-    kg_data = read_json_or_empty(kb_dir / "knowledge_graph.json") or {"nodes": [], "links": []}
-    kg_nodes = kg_data.get("nodes") if isinstance(kg_data.get("nodes"), list) else []
-    kg_links = kg_data.get("links") if isinstance(kg_data.get("links"), list) else []
-    kb_node_count = len(kg_nodes)
-    kb_edge_count = len(kg_links)
-
-    rcfg = _load_retrieval_config(config_path)
-    if rcfg.dim <= 0:
-        return error_response(2, "INVALID_CONFIG", f"Embedding dimension must be > 0, got {rcfg.dim}")
-
-    resolved_top_k = rcfg.top_k if top_k is None else top_k
-    if resolved_top_k < 1:
-        return error_response(2, "INVALID_TOP_K", f"--top-k must be >= 1, got {resolved_top_k}")
-
-    query_term_set = set(tokenize_terms(query))
-    query_emb = compute_embedding(query, dim=rcfg.dim)
-    try:
-        matrix = load_vectors_matrix(kb_dir, len(chunks), dim=rcfg.dim)
-    except ValueError as exc:
-        return error_response(2, "VECTORS_INVALID", str(exc))
-
-    top_candidates, subgraph_view = _score_and_fuse_chunks(
-        chunks=chunks,
-        kg_data=kg_data,
-        matrix=matrix,
-        query_emb=query_emb,
-        query_term_set=query_term_set,
-        rcfg=rcfg,
-        top_k=resolved_top_k,
-    )
-
+def _evaluate_grounding_gate(
+    top_candidates: list[dict[str, Any]],
+    query_term_set: set[str],
+    rcfg: _RetrievalConfig,
+) -> tuple[bool, float, float]:
+    """Evaluate closed-book grounding criteria and return (is_grounded, best_score, term_coverage_ratio)."""
     union_matched_terms: set[str] = set()
     for item in top_candidates[:2]:
         union_matched_terms.update(item["matched_terms"])
@@ -742,40 +698,20 @@ def execute_query(
         and term_coverage_ratio >= rcfg.min_term_coverage
         and best_lexical >= _MIN_GROUNDED_LEXICAL_SCORE
     )
+    return is_grounded, best_score, term_coverage_ratio
 
-    query_hash = hashlib.sha256(f"{resolved_kb_id}:{query}".encode("utf-8")).hexdigest()[:12]
-    base_payload: dict[str, Any] = {
-        "status": "completed",
-        "query_id": query_hash,
-        "timestamp": utc_now_iso(),
-        "kb_id": resolved_kb_id,
-        "kb_name": kb_entry.get("kb_name", resolved_kb_id),
-        "query": query,
-        "top_score": round(best_score, 4),
-        "term_coverage_ratio": round(term_coverage_ratio, 4),
-        "closed_book_prompt": CLOSED_BOOK_SYSTEM_PROMPT_TEMPLATE,
-        "chunk_count": len(chunks),
-        "node_count": kb_node_count,
-        "edge_count": kb_edge_count,
-    }
 
-    if not is_grounded:
-        LOGGER.info(
-            "Grounding Gate ABSTAINED for query '%s' (score=%.4f, coverage=%.2f).",
-            query,
-            best_score,
-            term_coverage_ratio,
-        )
-        return 0, {
-            **base_payload,
-            "abstained": True,
-            "grounding_status": "ABSTAINED",
-            "answer": rcfg.abstention_message,
-            "citations": [],
-            "figures": [],
-            "subgraph": {"nodes": [], "edges": []},
-        }
-
+def _build_grounded_response(
+    query: str,
+    base_payload: dict[str, Any],
+    top_candidates: list[dict[str, Any]],
+    best_score: float,
+    figures: list[dict[str, Any]],
+    subgraph_view: dict[str, Any],
+    kb_dir: Path,
+    llm_config: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Assemble citations, matched figures, KG facts, and synthesized answer for a grounded query."""
     # Select substantiated chunks for citation synthesis (excluding ToC chunks when body chunks match)
     non_toc_candidates = [c for c in top_candidates if not c.get("is_toc")]
     candidate_pool = non_toc_candidates if non_toc_candidates else top_candidates
@@ -850,7 +786,7 @@ def execute_query(
         best_score,
         len(citations_list),
     )
-    return 0, {
+    return {
         **base_payload,
         "abstained": False,
         "grounding_status": "GROUNDED",
@@ -862,6 +798,125 @@ def execute_query(
         "kg_facts": kg_facts[:12],
         "corpus_topics": corpus_topics,
     }
+
+
+def execute_query(
+    query: str,
+    kb_id: str | None = None,
+    kb_name: str | None = None,
+    top_k: int | None = None,
+    store_dir: Path = DEFAULT_STORE_DIR,
+    manifest_path: Path = DEFAULT_MANIFEST_PATH,
+    config_path: Path = DEFAULT_VECTOR_CONFIG_PATH,
+    llm_config: dict[str, Any] | None = None,
+) -> tuple[int, dict[str, Any]]:
+    """Run hybrid search, 2-hop graph expansion, and strict closed-book grounding validation."""
+    if kb_id is not None and not is_safe_id(kb_id):
+        return error_response(2, "INVALID_KB_ID", f"Invalid kb_id '{kb_id}': must match [A-Za-z0-9_-]{{1,128}}.")
+
+    manifest = load_manifest(manifest_path, LOGGER)
+    resolved_kb_id, disambig_or_err = resolve_target_kb(manifest, query, kb_id=kb_id, kb_name=kb_name)
+    if disambig_or_err is not None:
+        code = 2 if disambig_or_err.get("status") == "error" else 0
+        return code, disambig_or_err
+
+    assert resolved_kb_id is not None
+    try:
+        kb_dir = resolve_safe_kb_dir(store_dir, resolved_kb_id)
+    except ValueError as exc:
+        return error_response(2, "INVALID_KB_ID", str(exc))
+
+    kb_entry = manifest["knowledge_bases"][resolved_kb_id]
+    chunks_path = kb_dir / "chunks.json"
+    try:
+        chunks_payload = load_json_object(
+            chunks_path,
+            "KB_CORRUPTED",
+            f"Missing chunks.json in {kb_dir}",
+            "KB_CORRUPTED",
+            f"Invalid chunks.json in {kb_dir}",
+        )
+        chunks, figures = extract_chunks_and_figures(
+            chunks_payload, chunks_path, invalid_code="KB_CORRUPTED"
+        )
+    except JsonLoadError as exc:
+        return error_response(exc.exit_code, exc.error_code, exc.message)
+
+    kg_data = read_json_or_empty(kb_dir / "knowledge_graph.json") or {"nodes": [], "links": []}
+    kg_nodes = kg_data.get("nodes") if isinstance(kg_data.get("nodes"), list) else []
+    kg_links = kg_data.get("links") if isinstance(kg_data.get("links"), list) else []
+
+    rcfg = _load_retrieval_config(config_path)
+    if rcfg.dim <= 0:
+        return error_response(2, "INVALID_CONFIG", f"Embedding dimension must be > 0, got {rcfg.dim}")
+
+    resolved_top_k = rcfg.top_k if top_k is None else top_k
+    if resolved_top_k < 1:
+        return error_response(2, "INVALID_TOP_K", f"--top-k must be >= 1, got {resolved_top_k}")
+
+    query_term_set = set(tokenize_terms(query))
+    query_emb = compute_embedding(query, dim=rcfg.dim)
+    try:
+        matrix = load_vectors_matrix(kb_dir, len(chunks), dim=rcfg.dim)
+    except ValueError as exc:
+        return error_response(2, "VECTORS_INVALID", str(exc))
+
+    top_candidates, subgraph_view = _score_and_fuse_chunks(
+        chunks=chunks,
+        kg_data=kg_data,
+        matrix=matrix,
+        query_emb=query_emb,
+        query_term_set=query_term_set,
+        rcfg=rcfg,
+        top_k=resolved_top_k,
+    )
+    is_grounded, best_score, term_coverage_ratio = _evaluate_grounding_gate(
+        top_candidates, query_term_set, rcfg
+    )
+
+    query_hash = hashlib.sha256(f"{resolved_kb_id}:{query}".encode("utf-8")).hexdigest()[:12]
+    base_payload: dict[str, Any] = {
+        "status": "completed",
+        "query_id": query_hash,
+        "timestamp": utc_now_iso(),
+        "kb_id": resolved_kb_id,
+        "kb_name": kb_entry.get("kb_name", resolved_kb_id),
+        "query": query,
+        "top_score": round(best_score, 4),
+        "term_coverage_ratio": round(term_coverage_ratio, 4),
+        "closed_book_prompt": CLOSED_BOOK_SYSTEM_PROMPT_TEMPLATE,
+        "chunk_count": len(chunks),
+        "node_count": len(kg_nodes),
+        "edge_count": len(kg_links),
+    }
+
+    if not is_grounded:
+        LOGGER.info(
+            "Grounding Gate ABSTAINED for query '%s' (score=%.4f, coverage=%.2f).",
+            query,
+            best_score,
+            term_coverage_ratio,
+        )
+        return 0, {
+            **base_payload,
+            "abstained": True,
+            "grounding_status": "ABSTAINED",
+            "answer": rcfg.abstention_message,
+            "citations": [],
+            "figures": [],
+            "subgraph": {"nodes": [], "edges": []},
+        }
+
+    return 0, _build_grounded_response(
+        query=query,
+        base_payload=base_payload,
+        top_candidates=top_candidates,
+        best_score=best_score,
+        figures=figures,
+        subgraph_view=subgraph_view,
+        kb_dir=kb_dir,
+        llm_config=llm_config,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

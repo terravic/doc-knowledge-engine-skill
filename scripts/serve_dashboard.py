@@ -74,9 +74,13 @@ _ACTIVE_STATE: dict[str, Any] = {
 }
 
 
+_CLIENT_HOST_ALIASES = {"0.0.0.0": "127.0.0.1", "::": "::1"}
+
+
 def _format_base_url(host: str, port: int) -> str:
-    client_host = "127.0.0.1" if host == "0.0.0.0" else ("::1" if host == "::" else host)
-    url_host = f"[{client_host}]" if ":" in client_host and not client_host.startswith("[") else client_host
+    raw_host = host.strip("[]")
+    client_host = _CLIENT_HOST_ALIASES.get(raw_host, raw_host)
+    url_host = f"[{client_host}]" if ":" in client_host else client_host
     return f"http://{url_host}:{port}"
 
 
@@ -199,18 +203,42 @@ def _build_preview_subgraph(
     return {"nodes": preview_nodes, "edges": preview_edges}
 
 
-def _load_kb_snapshot_data(
-    kb_dir: Path,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+@dataclass(frozen=True)
+class _KBSnapshot:
+    chunks: list[dict[str, Any]]
+    figures: list[dict[str, Any]]
+    nodes: list[dict[str, Any]]
+    edges: list[dict[str, Any]]
+    corpus_topics: list[str]
+
+
+@dataclass
+class _ServerContext:
+    store_dir: Path
+    manifest_path: Path
+    dashboard_html_path: Path
+    actual_port: int = 0
+    api_base_url: str = ""
+    jobs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    jobs_lock: threading.Lock = field(default_factory=threading.Lock)
+    active_state: dict[str, Any] = field(
+        default_factory=lambda: {"active_kb_id": None, "active_kb_name": None}
+    )
+    state_lock: threading.Lock = field(default_factory=threading.Lock)
+
+
+def _load_kb_snapshot_data(kb_dir: Path) -> _KBSnapshot:
     """Load KB chunks, figures, graph nodes/edges, and topics without encoding any PNGs."""
     chunks_data = read_json_or_empty(kb_dir / "chunks.json")
     kg_data = read_json_or_empty(kb_dir / "knowledge_graph.json")
-    chunks = chunks_data.get("chunks", [])
-    raw_figures = chunks_data.get("figures", [])
     all_nodes = kg_data.get("nodes", [])
-    all_edges = kg_data.get("links", [])
-    corpus_topics = _extract_corpus_topics(kg_data, all_nodes)
-    return chunks, raw_figures, all_nodes, all_edges, corpus_topics
+    return _KBSnapshot(
+        chunks=chunks_data.get("chunks", []),
+        figures=chunks_data.get("figures", []),
+        nodes=all_nodes,
+        edges=kg_data.get("links", []),
+        corpus_topics=_extract_corpus_topics(kg_data, all_nodes),
+    )
 
 
 def _enrich_valid_figures(
@@ -235,14 +263,14 @@ def _build_initial_kb_ready_payload(
 ) -> dict[str, Any]:
     """Assemble the initial KB overview payload when document processing completes."""
     kb_dir = resolve_safe_kb_dir(store_dir, kb_id)
-    chunks, raw_figures, all_nodes, all_edges, corpus_topics = _load_kb_snapshot_data(kb_dir)
+    snap = _load_kb_snapshot_data(kb_dir)
 
     uri_cache: dict[str, str] = {}
-    enriched_figures = _enrich_valid_figures(raw_figures[:12], store_dir, kb_id, uri_cache)
+    enriched_figures = _enrich_valid_figures(snap.figures[:12], store_dir, kb_id, uri_cache)
 
     preview_citations: list[dict[str, Any]] = []
-    if chunks:
-        first_chunk = chunks[0]
+    if snap.chunks:
+        first_chunk = snap.chunks[0]
         preview_citations = enrich_citations(
             [
                 {
@@ -260,7 +288,7 @@ def _build_initial_kb_ready_payload(
             uri_cache=uri_cache,
         )
 
-    grounding_status, status_class = resolve_status_badge(False, "KB READY", False)
+    grounding_status, status_class = resolve_status_badge(raw_status="KB READY")
     return {
         "dashboard_mode": "populated",
         "api_base_url": api_base_url,
@@ -272,8 +300,8 @@ def _build_initial_kb_ready_payload(
         "query": f"Document '{doc_name}' indexed into Knowledge Base '{kb_name}'. Enter a prompt above to run a grounded query.",
         "answer": (
             f"Knowledge Base '{kb_name}' ({kb_id}) has been built from '{doc_name}' "
-            f"with {len(chunks)} hierarchical chunks, {len(enriched_figures)} extracted visual figures, "
-            f"and {len(all_nodes)} Knowledge Graph nodes ({len(all_edges)} edges).\n\n"
+            f"with {len(snap.chunks)} hierarchical chunks, {len(enriched_figures)} extracted visual figures, "
+            f"and {len(snap.nodes)} Knowledge Graph nodes ({len(snap.edges)} edges).\n\n"
             "Use the Prompt Edit Box above to ask any question about this document."
         ),
         "abstained": False,
@@ -282,13 +310,13 @@ def _build_initial_kb_ready_payload(
         "top_score": 1.0,
         "citations": preview_citations,
         "figures": enriched_figures,
-        "subgraph": _build_preview_subgraph(all_nodes, all_edges),
+        "subgraph": _build_preview_subgraph(snap.nodes, snap.edges),
         "kg_facts": [],
-        "corpus_topics": corpus_topics,
-        "chunk_count": len(chunks),
+        "corpus_topics": snap.corpus_topics,
+        "chunk_count": len(snap.chunks),
         "figure_count": len(enriched_figures),
-        "node_count": len(all_nodes),
-        "edge_count": len(all_edges),
+        "node_count": len(snap.nodes),
+        "edge_count": len(snap.edges),
     }
 
 
@@ -297,28 +325,16 @@ def _execute_upload_job(
     saved_path: Path,
     kb_name: str,
     kb_id: str,
-    store_dir: Path,
-    manifest_path: Path,
-    dashboard_html_path: Path,
-    api_base_url: str,
-    jobs: dict[str, dict[str, Any]] | None = None,
-    jobs_lock: threading.Lock | None = None,
-    active_state: dict[str, Any] | None = None,
-    state_lock: threading.Lock | None = None,
+    ctx: _ServerContext,
 ) -> None:
     """Execute ingestion, Knowledge Graph induction, and vector indexing with stage telemetry."""
-    job_store = _JOBS if jobs is None else jobs
-    j_lock = _JOBS_LOCK if jobs_lock is None else jobs_lock
-    state_dict = _ACTIVE_STATE if active_state is None else active_state
-    s_lock = _STATE_LOCK if state_lock is None else state_lock
-
     def update_job(**updates: Any) -> None:
-        with j_lock:
-            if job_id in job_store:
-                job_store[job_id].update(updates)
-                job_store[job_id]["updated_at"] = datetime.now(timezone.utc).isoformat()
+        with ctx.jobs_lock:
+            if job_id in ctx.jobs:
+                ctx.jobs[job_id].update(updates)
+                ctx.jobs[job_id]["updated_at"] = datetime.now(timezone.utc).isoformat()
                 if "dashboard_payload" in updates:
-                    _trim_retained_payloads(job_store)
+                    _trim_retained_payloads(ctx.jobs)
 
     def fail_job(message: str, error: dict[str, Any] | None = None) -> None:
         extra = {"error": error} if error is not None else {}
@@ -335,8 +351,8 @@ def _execute_upload_job(
             input_paths=[saved_path],
             kb_name=kb_name,
             kb_id=kb_id,
-            store_dir=store_dir,
-            manifest_path=manifest_path,
+            store_dir=ctx.store_dir,
+            manifest_path=ctx.manifest_path,
             force=True,
         )
         if ing_code != 0:
@@ -349,7 +365,7 @@ def _execute_upload_job(
             stage="knowledge_graph",
             stage_message="Working on it: Inducing self-contained Knowledge Graph entities, measurements, and relations...",
         )
-        kg_code, kg_res = build_knowledge_graph(kb_id=kb_id, store_dir=store_dir)
+        kg_code, kg_res = build_knowledge_graph(kb_id=kb_id, store_dir=ctx.store_dir)
         if kg_code != 0:
             fail_job(kg_res.get("message", "Failed to build Knowledge Graph."), kg_res)
             return
@@ -360,7 +376,7 @@ def _execute_upload_job(
             stage="index_vectors",
             stage_message="Working on it: Generating 384-D L2-normalized vector embeddings in SQLite and NumPy...",
         )
-        vec_code, vec_res = index_vectors(kb_id=kb_id, store_dir=store_dir)
+        vec_code, vec_res = index_vectors(kb_id=kb_id, store_dir=ctx.store_dir)
         if vec_code != 0:
             fail_job(vec_res.get("message", "Failed to index dense vectors."), vec_res)
             return
@@ -369,21 +385,21 @@ def _execute_upload_job(
             kb_id=kb_id,
             kb_name=kb_name,
             doc_name=saved_path.name,
-            store_dir=store_dir,
-            api_base_url=api_base_url,
+            store_dir=ctx.store_dir,
+            api_base_url=ctx.api_base_url,
         )
         r_code, r_res = render_dashboard(
             query_result=ready_payload,
-            output_html_path=dashboard_html_path,
-            store_dir=store_dir,
-            api_base_url=api_base_url,
+            output_html_path=ctx.dashboard_html_path,
+            store_dir=ctx.store_dir,
+            api_base_url=ctx.api_base_url,
         )
         if r_code != 0:
             fail_job(r_res.get("message", "Failed to render dashboard."), r_res)
             return
-        with s_lock:
-            state_dict["active_kb_id"] = kb_id
-            state_dict["active_kb_name"] = kb_name
+        with ctx.state_lock:
+            ctx.active_state["active_kb_id"] = kb_id
+            ctx.active_state["active_kb_name"] = kb_name
 
         update_job(
             status="completed",
@@ -413,11 +429,27 @@ def start_upload_job(
     jobs_lock: threading.Lock | None = None,
     active_state: dict[str, Any] | None = None,
     state_lock: threading.Lock | None = None,
+    *,
+    _ctx: _ServerContext | None = None,
 ) -> dict[str, Any]:
     """Save an uploaded document to a job-scoped directory and start or run KB construction."""
+    job_ctx = (
+        _ctx
+        if _ctx is not None
+        else _ServerContext(
+            store_dir=store_dir,
+            manifest_path=manifest_path,
+            dashboard_html_path=dashboard_html_path,
+            api_base_url=api_base_url,
+            jobs=_JOBS if jobs is None else jobs,
+            jobs_lock=_JOBS_LOCK if jobs_lock is None else jobs_lock,
+            active_state=_ACTIVE_STATE if active_state is None else active_state,
+            state_lock=_STATE_LOCK if state_lock is None else state_lock,
+        )
+    )
     safe_name = _sanitize_filename(filename)
     job_id = "job_" + uuid.uuid4().hex[:10]
-    job_upload_dir = store_dir / "uploads" / job_id
+    job_upload_dir = job_ctx.store_dir / "uploads" / job_id
     job_upload_dir.mkdir(parents=True, exist_ok=True)
     saved_path = job_upload_dir / safe_name
     saved_path.write_bytes(file_bytes)
@@ -436,37 +468,91 @@ def start_upload_job(
         "kb_name": resolved_kb_name,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
-    store = _JOBS if jobs is None else jobs
-    lock = _JOBS_LOCK if jobs_lock is None else jobs_lock
-    with lock:
-        _evict_finished_jobs(store)
-        store[job_id] = initial_job
+    with job_ctx.jobs_lock:
+        _evict_finished_jobs(job_ctx.jobs)
+        job_ctx.jobs[job_id] = initial_job
 
-    worker_kwargs = {
-        "job_id": job_id,
-        "saved_path": saved_path,
-        "kb_name": resolved_kb_name,
-        "kb_id": resolved_kb_id,
-        "store_dir": store_dir,
-        "manifest_path": manifest_path,
-        "dashboard_html_path": dashboard_html_path,
-        "api_base_url": api_base_url,
-        "jobs": store,
-        "jobs_lock": lock,
-        "active_state": active_state,
-        "state_lock": state_lock,
-    }
+    worker_args = (job_id, saved_path, resolved_kb_name, resolved_kb_id, job_ctx)
     if async_mode:
         worker = threading.Thread(
             target=_execute_upload_job,
-            kwargs=worker_kwargs,
+            args=worker_args,
             daemon=True,
         )
         worker.start()
     else:
-        _execute_upload_job(**worker_kwargs)
+        _execute_upload_job(*worker_args)
 
-    return get_job_status(job_id, jobs=store, jobs_lock=lock) or initial_job
+    return get_job_status(job_id, jobs=job_ctx.jobs, jobs_lock=job_ctx.jobs_lock) or initial_job
+
+
+def _enrich_query_result(
+    q_res: dict[str, Any],
+    resolved_kb_id: str,
+    store_dir: Path,
+    api_base_url: str,
+) -> dict[str, Any]:
+    """Attach inline media URIs, fallback KB overview metadata, and status badges to a query result."""
+    abstained = bool(q_res.get("abstained", False))
+    grounding_status, status_class = resolve_status_badge(abstained=abstained)
+
+    kb_dir = resolve_safe_kb_dir(store_dir, resolved_kb_id)
+    snapshot_cache: _KBSnapshot | None = None
+
+    def get_snapshot() -> _KBSnapshot:
+        nonlocal snapshot_cache
+        if snapshot_cache is None:
+            snapshot_cache = _load_kb_snapshot_data(kb_dir)
+        return snapshot_cache
+
+    if abstained:
+        enriched_citations: list[dict[str, Any]] = []
+        enriched_figures: list[dict[str, Any]] = []
+        q_subgraph: dict[str, Any] = {"nodes": [], "edges": []}
+    else:
+        uri_cache: dict[str, str] = {}
+        enriched_citations = enrich_citations(
+            q_res.get("citations", []), store_dir=store_dir, kb_id=resolved_kb_id, uri_cache=uri_cache
+        )
+        enriched_figures = _enrich_valid_figures(
+            q_res.get("figures", []), store_dir, resolved_kb_id, uri_cache
+        )
+        if not enriched_figures:
+            enriched_figures = _enrich_valid_figures(
+                get_snapshot().figures[:12], store_dir, resolved_kb_id, uri_cache
+            )
+
+        q_subgraph = q_res.get("subgraph", {"nodes": [], "edges": []})
+        if not q_subgraph.get("nodes"):
+            snap = get_snapshot()
+            q_subgraph = _build_preview_subgraph(snap.nodes, snap.edges)
+
+    corpus_topics = q_res.get("corpus_topics") or get_snapshot().corpus_topics
+
+    if "chunk_count" in q_res and "node_count" in q_res and "edge_count" in q_res:
+        chunk_count = int(q_res["chunk_count"])
+        node_count = int(q_res["node_count"])
+        edge_count = int(q_res["edge_count"])
+    else:
+        snap = get_snapshot()
+        chunk_count, node_count, edge_count = len(snap.chunks), len(snap.nodes), len(snap.edges)
+
+    display_answer = q_res.get("display_answer")
+    return {
+        **q_res,
+        "answer": display_answer if (display_answer and not abstained) else q_res.get("answer", ""),
+        "dashboard_mode": "populated",
+        "api_base_url": api_base_url,
+        "grounding_status": grounding_status,
+        "status_class": status_class,
+        "citations": enriched_citations,
+        "figures": enriched_figures,
+        "subgraph": q_subgraph,
+        "chunk_count": chunk_count,
+        "node_count": node_count,
+        "edge_count": edge_count,
+        "corpus_topics": corpus_topics,
+    }
 
 
 def execute_interactive_query(
@@ -480,10 +566,21 @@ def execute_interactive_query(
     llm_config: dict[str, Any] | None = None,
     active_state: dict[str, Any] | None = None,
     state_lock: threading.Lock | None = None,
+    *,
+    _ctx: _ServerContext | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Run query_engine.py for a user prompt, update dashboard.html, and return enriched payload."""
-    state_dict = _ACTIVE_STATE if active_state is None else active_state
-    s_lock = _STATE_LOCK if state_lock is None else state_lock
+    if _ctx is not None:
+        store_dir = _ctx.store_dir
+        manifest_path = _ctx.manifest_path
+        dashboard_html_path = _ctx.dashboard_html_path
+        api_base_url = _ctx.api_base_url
+        state_dict = _ctx.active_state
+        s_lock = _ctx.state_lock
+    else:
+        state_dict = _ACTIVE_STATE if active_state is None else active_state
+        s_lock = _STATE_LOCK if state_lock is None else state_lock
+
     if kb_id:
         target_kb_id: str | None = kb_id
     elif kb_name:
@@ -504,81 +601,7 @@ def execute_interactive_query(
         return code, q_res
 
     resolved_kb_id = str(q_res.get("kb_id", target_kb_id or "unknown_kb"))
-    abstained = bool(q_res.get("abstained", False))
-    grounding_status, status_class = resolve_status_badge(False, None, abstained)
-
-    kb_dir = resolve_safe_kb_dir(store_dir, resolved_kb_id)
-    snapshot_cache: tuple[
-        list[dict[str, Any]],
-        list[dict[str, Any]],
-        list[dict[str, Any]],
-        list[dict[str, Any]],
-        list[str],
-    ] | None = None
-
-    def get_snapshot() -> tuple[
-        list[dict[str, Any]],
-        list[dict[str, Any]],
-        list[dict[str, Any]],
-        list[dict[str, Any]],
-        list[str],
-    ]:
-        nonlocal snapshot_cache
-        if snapshot_cache is None:
-            snapshot_cache = _load_kb_snapshot_data(kb_dir)
-        return snapshot_cache
-
-    if abstained:
-        enriched_citations: list[dict[str, Any]] = []
-        enriched_figures: list[dict[str, Any]] = []
-        q_subgraph: dict[str, Any] = {"nodes": [], "edges": []}
-    else:
-        uri_cache: dict[str, str] = {}
-        enriched_citations = enrich_citations(
-            q_res.get("citations", []), store_dir=store_dir, kb_id=resolved_kb_id, uri_cache=uri_cache
-        )
-        enriched_figures = _enrich_valid_figures(
-            q_res.get("figures", []), store_dir, resolved_kb_id, uri_cache
-        )
-        if not enriched_figures:
-            _, kb_raw_figures, _, _, _ = get_snapshot()
-            enriched_figures = _enrich_valid_figures(
-                kb_raw_figures[:12], store_dir, resolved_kb_id, uri_cache
-            )
-
-        q_subgraph = q_res.get("subgraph", {"nodes": [], "edges": []})
-        if not q_subgraph.get("nodes"):
-            _, _, kb_nodes, kb_edges, _ = get_snapshot()
-            q_subgraph = _build_preview_subgraph(kb_nodes, kb_edges)
-
-    corpus_topics = q_res.get("corpus_topics")
-    if not corpus_topics:
-        _, _, _, _, corpus_topics = get_snapshot()
-
-    if "chunk_count" in q_res and "node_count" in q_res and "edge_count" in q_res:
-        chunk_count = int(q_res["chunk_count"])
-        node_count = int(q_res["node_count"])
-        edge_count = int(q_res["edge_count"])
-    else:
-        kb_chunks, _, kb_nodes, kb_edges, _ = get_snapshot()
-        chunk_count, node_count, edge_count = len(kb_chunks), len(kb_nodes), len(kb_edges)
-
-    display_answer = q_res.get("display_answer")
-    q_res_enriched = {
-        **q_res,
-        "answer": display_answer if (display_answer and not abstained) else q_res.get("answer", ""),
-        "dashboard_mode": "populated",
-        "api_base_url": api_base_url,
-        "grounding_status": grounding_status,
-        "status_class": status_class,
-        "citations": enriched_citations,
-        "figures": enriched_figures,
-        "subgraph": q_subgraph,
-        "chunk_count": chunk_count,
-        "node_count": node_count,
-        "edge_count": edge_count,
-        "corpus_topics": corpus_topics,
-    }
+    q_res_enriched = _enrich_query_result(q_res, resolved_kb_id, store_dir, api_base_url)
 
     r_code, r_res = render_dashboard(
         query_result=q_res_enriched,
@@ -611,21 +634,6 @@ def _parse_http_llm_config(raw_llm_cfg: Any) -> dict[str, Any] | None:
     if "use_ollama" in raw_llm_cfg:
         safe_cfg["use_ollama"] = parse_bool(raw_llm_cfg["use_ollama"])
     return safe_cfg
-
-
-@dataclass
-class _ServerContext:
-    store_dir: Path
-    manifest_path: Path
-    dashboard_html_path: Path
-    actual_port: int = 0
-    api_base_url: str = ""
-    jobs: dict[str, dict[str, Any]] = field(default_factory=dict)
-    jobs_lock: threading.Lock = field(default_factory=threading.Lock)
-    active_state: dict[str, Any] = field(
-        default_factory=lambda: {"active_kb_id": None, "active_kb_name": None}
-    )
-    state_lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 class _DashboardHTTPServer(ThreadingHTTPServer):
@@ -770,15 +778,8 @@ class _DashboardRequestHandler(BaseHTTPRequestHandler):
             filename=filename,
             file_bytes=file_bytes,
             kb_name=kb_name,
-            store_dir=ctx.store_dir,
-            manifest_path=ctx.manifest_path,
-            dashboard_html_path=ctx.dashboard_html_path,
-            api_base_url=ctx.api_base_url,
             async_mode=True,
-            jobs=ctx.jobs,
-            jobs_lock=ctx.jobs_lock,
-            active_state=ctx.active_state,
-            state_lock=ctx.state_lock,
+            _ctx=ctx,
         )
         self._send_json(202, job_info)
 
@@ -806,13 +807,8 @@ class _DashboardRequestHandler(BaseHTTPRequestHandler):
             query=raw_query.strip(),
             kb_id=kb_id,
             kb_name=kb_name,
-            store_dir=ctx.store_dir,
-            manifest_path=ctx.manifest_path,
-            dashboard_html_path=ctx.dashboard_html_path,
-            api_base_url=ctx.api_base_url,
             llm_config=safe_llm_config,
-            active_state=ctx.active_state,
-            state_lock=ctx.state_lock,
+            _ctx=ctx,
         )
         self._send_json(200 if code == 0 else 400, q_payload)
 
@@ -843,7 +839,7 @@ def create_dashboard_server(
     manifest_path: Path = DEFAULT_MANIFEST_PATH,
     dashboard_html_path: Path = PROJECT_ROOT / "dashboard.html",
     start_empty: bool = True,
-) -> ThreadingHTTPServer:
+) -> _DashboardHTTPServer:
     """Create and configure a ThreadingHTTPServer for interactive UI uploads and queries."""
     bind_host = host.strip("[]")
     server_cls = _DashboardHTTPServerV6 if _is_ipv6_host(bind_host) else _DashboardHTTPServer
@@ -915,8 +911,7 @@ def main(argv: list[str] | None = None) -> int:
         dashboard_html_path=args.output_html,
         start_empty=not args.keep_existing,
     )
-    actual_port = server.server_address[1]
-    url = _format_base_url(args.host, actual_port)
+    url = server.ctx.api_base_url
     LOGGER.info("Interactive Document Knowledge Explorer server listening at %s", url)
     print(
         json.dumps(

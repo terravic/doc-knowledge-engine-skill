@@ -27,9 +27,11 @@ from scripts import (
     DEFAULT_DASHBOARD_TEMPLATE_PATH,
     DEFAULT_MANIFEST_PATH,
     DEFAULT_STORE_DIR,
+    JsonLoadError,
     atomic_write_text,
     error_response,
     is_safe_id,
+    load_json_object,
     resolve_project_file,
     resolve_safe_kb_dir,
     to_relative_path,
@@ -203,7 +205,11 @@ def enrich_figures(
     return enriched
 
 
-def resolve_status_badge(is_empty: bool, raw_status: Any, abstained: bool) -> tuple[str, str]:
+def resolve_status_badge(
+    is_empty: bool = False,
+    raw_status: Any = None,
+    abstained: bool = False,
+) -> tuple[str, str]:
     if is_empty:
         return "AWAITING UPLOAD", "status-idle"
     if raw_status == "KB READY":
@@ -244,50 +250,48 @@ def _coerce_nonneg_int(value: Any, default: int) -> int:
     return max(0, parsed)
 
 
-def render_dashboard(
+def _build_dashboard_payload(
     query_result: dict[str, Any],
-    output_html_path: Path = Path("dashboard.html"),
-    template_path: Path = DEFAULT_DASHBOARD_TEMPLATE_PATH,
-    store_dir: Path = DEFAULT_STORE_DIR,
-    api_base_url: str = "http://127.0.0.1:8765",
-) -> tuple[int, dict[str, Any]]:
-    """Render standalone dashboard.html from a query_engine result dictionary or empty state."""
-    resolved_tpl = resolve_project_file(template_path)
-    try:
-        template_html = resolved_tpl.read_text(encoding="utf-8-sig")
-    except FileNotFoundError:
-        return error_response(2, "TEMPLATE_NOT_FOUND", f"Dashboard template not found at {template_path}")
-    except OSError as exc:
-        return error_response(2, "TEMPLATE_READ_ERROR", f"Could not read dashboard template at {template_path}: {exc}")
-
+    store_dir: Path,
+    api_base_url: str,
+) -> tuple[dict[str, Any] | None, tuple[int, dict[str, Any]] | None]:
+    """Validate and normalize query_result into the serialized dashboard payload dict."""
     dashboard_mode = str(query_result.get("dashboard_mode", "populated"))
     is_empty = dashboard_mode == "empty"
-
-    kb_id = str(query_result.get("kb_id", _EMPTY_DASHBOARD_DEFAULTS["kb_id"] if is_empty else "unknown_kb"))
-    if not is_empty and not is_safe_id(kb_id):
-        return error_response(2, "INVALID_KB_ID", f"Invalid kb_id for dashboard rendering: {kb_id}")
-    kb_name = str(
-        query_result.get("kb_name", _EMPTY_DASHBOARD_DEFAULTS["kb_name"] if is_empty else kb_id)
+    defaults = (
+        {**_EMPTY_DASHBOARD_DEFAULTS, "query_id": "none"}
+        if is_empty
+        else {
+            "kb_id": "unknown_kb",
+            "query_id": "q000000",
+            "timestamp": _EMPTY_DASHBOARD_DEFAULTS["timestamp"],
+            "query": "",
+            "answer": "",
+        }
     )
-    query_id = str(query_result.get("query_id", "none" if is_empty else "q000000"))
-    if not is_empty and not is_safe_id(query_id):
-        return error_response(2, "INVALID_QUERY_ID", f"Invalid query_id for dashboard rendering: {query_id}")
 
-    timestamp = str(query_result.get("timestamp", _EMPTY_DASHBOARD_DEFAULTS["timestamp"]))
-    default_query = _EMPTY_DASHBOARD_DEFAULTS["query"] if is_empty else ""
-    default_answer = _EMPTY_DASHBOARD_DEFAULTS["answer"] if is_empty else ""
-    user_query = str(query_result.get("query", default_query))
-    answer_text = str(query_result.get("display_answer") or query_result.get("answer", default_answer))
+    kb_id = str(query_result.get("kb_id", defaults["kb_id"]))
+    if not is_empty and not is_safe_id(kb_id):
+        return None, error_response(2, "INVALID_KB_ID", f"Invalid kb_id for dashboard rendering: {kb_id}")
+    kb_name = str(query_result.get("kb_name", defaults.get("kb_name", kb_id)))
+    query_id = str(query_result.get("query_id", defaults["query_id"]))
+    if not is_empty and not is_safe_id(query_id):
+        return None, error_response(2, "INVALID_QUERY_ID", f"Invalid query_id for dashboard rendering: {query_id}")
+
+    timestamp = str(query_result.get("timestamp", defaults["timestamp"]))
+    user_query = str(query_result.get("query", defaults["query"]))
+    answer_text = str(query_result.get("display_answer") or query_result.get("answer", defaults["answer"]))
 
     try:
         abstained = parse_bool(query_result.get("abstained"), default=False)
     except ValueError as exc:
-        return error_response(2, "INVALID_RESULT_JSON", f"Invalid 'abstained' flag: {exc}")
+        return None, error_response(2, "INVALID_RESULT_JSON", f"Invalid 'abstained' flag: {exc}")
     grounding_status, status_class = resolve_status_badge(
-        is_empty, query_result.get("grounding_status"), abstained
+        is_empty=is_empty,
+        raw_status=query_result.get("grounding_status"),
+        abstained=abstained,
     )
     top_score_val = _coerce_finite_float(query_result.get("top_score"), default=0.0)
-    top_score = f"{top_score_val:.4f}"
 
     raw_citations = query_result.get("citations")
     citations_in = [c for c in raw_citations if isinstance(c, dict)] if isinstance(raw_citations, list) else []
@@ -313,11 +317,10 @@ def render_dashboard(
         if isinstance(raw_subgraph, dict) and isinstance(raw_subgraph.get("edges"), list)
         else []
     )
-    subgraph = {"nodes": subgraph_nodes, "edges": subgraph_edges}
 
     raw_kg_facts = query_result.get("kg_facts")
     raw_topics = query_result.get("corpus_topics")
-    dashboard_payload = {
+    payload = {
         "dashboard_mode": dashboard_mode,
         "api_base_url": api_base_url,
         "kb_id": kb_id,
@@ -332,34 +335,62 @@ def render_dashboard(
         "answer": answer_text,
         "citations": enriched_citations,
         "figures": enriched_figures,
-        "subgraph": subgraph,
+        "subgraph": {"nodes": subgraph_nodes, "edges": subgraph_edges},
         "kg_facts": raw_kg_facts if isinstance(raw_kg_facts, list) else [],
         "corpus_topics": raw_topics if isinstance(raw_topics, list) else [],
         "chunk_count": _coerce_nonneg_int(query_result.get("chunk_count"), len(enriched_citations)),
         "node_count": _coerce_nonneg_int(query_result.get("node_count"), len(subgraph_nodes)),
         "edge_count": _coerce_nonneg_int(query_result.get("edge_count"), len(subgraph_edges)),
     }
+    return payload, None
+
+
+def render_dashboard(
+    query_result: dict[str, Any],
+    output_html_path: Path = Path("dashboard.html"),
+    template_path: Path = DEFAULT_DASHBOARD_TEMPLATE_PATH,
+    store_dir: Path = DEFAULT_STORE_DIR,
+    api_base_url: str = "http://127.0.0.1:8765",
+) -> tuple[int, dict[str, Any]]:
+    """Render standalone dashboard.html from a query_engine result dictionary or empty state."""
+    resolved_tpl = resolve_project_file(template_path)
+    try:
+        template_html = resolved_tpl.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return error_response(2, "TEMPLATE_NOT_FOUND", f"Dashboard template not found at {template_path}")
+    except OSError as exc:
+        return error_response(2, "TEMPLATE_READ_ERROR", f"Could not read dashboard template at {template_path}: {exc}")
+
+    dashboard_payload, err = _build_dashboard_payload(query_result, store_dir, api_base_url)
+    if err is not None:
+        return err
+    assert dashboard_payload is not None
 
     try:
         safe_json = json.dumps(dashboard_payload, indent=2, allow_nan=False).translate(_SCRIPT_JSON_ESCAPE_TABLE)
     except ValueError as exc:
         return error_response(2, "INVALID_RESULT_JSON", f"Dashboard payload contains non-JSON-compliant values: {exc}")
+
+    dashboard_mode = dashboard_payload["dashboard_mode"]
+    kb_id = dashboard_payload["kb_id"]
+    query_id = dashboard_payload["query_id"]
+    grounding_status = dashboard_payload["grounding_status"]
     replacements = {
-        "{{KB_NAME}}": html.escape(kb_name, quote=True),
+        "{{KB_NAME}}": html.escape(dashboard_payload["kb_name"], quote=True),
         "{{KB_ID}}": html.escape(kb_id, quote=True),
         "{{QUERY_ID}}": html.escape(query_id, quote=True),
-        "{{TIMESTAMP}}": html.escape(timestamp, quote=True),
-        "{{STATUS_CLASS}}": html.escape(status_class, quote=True),
+        "{{TIMESTAMP}}": html.escape(dashboard_payload["timestamp"], quote=True),
+        "{{STATUS_CLASS}}": html.escape(dashboard_payload["status_class"], quote=True),
         "{{GROUNDING_STATUS}}": html.escape(grounding_status, quote=True),
-        "{{TOP_SCORE}}": html.escape(top_score, quote=True),
-        "{{USER_QUERY}}": html.escape(user_query, quote=True),
-        "{{SYNTHESIZED_ANSWER}}": html.escape(answer_text, quote=True),
+        "{{TOP_SCORE}}": html.escape(f"{dashboard_payload['top_score']:.4f}", quote=True),
+        "{{USER_QUERY}}": html.escape(dashboard_payload["query"], quote=True),
+        "{{SYNTHESIZED_ANSWER}}": html.escape(dashboard_payload["answer"], quote=True),
         "{{DASHBOARD_JSON_PAYLOAD}}": safe_json,
     }
     rendered = _TEMPLATE_PLACEHOLDER_RE.sub(lambda m: replacements[m.group(0)], template_html)
 
     atomic_write_text(output_html_path, rendered, encoding="utf-8")
-    snapshot_rel = None if is_empty else _write_kb_snapshot(store_dir, kb_id, query_id, rendered)
+    snapshot_rel = None if dashboard_mode == "empty" else _write_kb_snapshot(store_dir, kb_id, query_id, rendered)
 
     summary = {
         "status": "dashboard_rendered",
@@ -369,8 +400,8 @@ def render_dashboard(
         "grounding_status": grounding_status,
         "dashboard_path": to_relative_path(output_html_path),
         "snapshot_path": snapshot_rel,
-        "citation_count": len(enriched_citations),
-        "figure_count": len(enriched_figures),
+        "citation_count": len(dashboard_payload["citations"]),
+        "figure_count": len(dashboard_payload["figures"]),
     }
     LOGGER.info("Rendered standalone dashboard (%s) to %s", dashboard_mode, to_relative_path(output_html_path))
     return 0, summary
@@ -475,13 +506,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.query_result_json:
         try:
-            q_res = json.loads(args.query_result_json.read_text(encoding="utf-8-sig"))
-            if not isinstance(q_res, dict):
-                raise ValueError("Query result JSON root must be an object.")
-        except FileNotFoundError:
-            return _emit_error("RESULT_JSON_NOT_FOUND", f"File not found: {args.query_result_json}")
-        except (json.JSONDecodeError, OSError, ValueError) as exc:
-            return _emit_error("INVALID_RESULT_JSON", f"Failed to read query result JSON: {exc}")
+            q_res = load_json_object(
+                args.query_result_json,
+                "RESULT_JSON_NOT_FOUND",
+                f"File not found: {args.query_result_json}",
+                "INVALID_RESULT_JSON",
+                "Failed to read query result JSON",
+            )
+        except JsonLoadError as exc:
+            return _emit_error(exc.error_code, exc.message)
     elif args.query:
         code, q_res = execute_query(
             query=args.query,

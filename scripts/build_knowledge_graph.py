@@ -282,27 +282,21 @@ def _rank_salient_concepts(
     ]
 
 
-def analyze_document_corpus(chunks: list[dict[str, Any]]) -> dict[str, Any]:
-    """Pass 1: Understand the uploaded document corpus without any domain-specific verb or noun lists.
+class _CorpusAnalyzer:
+    """Pass 1 stateful extractor for distributional and syntactic-frame document understanding."""
 
-    Discovers entities, procedures, and relational bridges purely from:
-      1. Document structural headings (Section/Chapter topic noun phrases)
-      2. Determiner-Preposition grammatical slots ('the <NP> to/into/onto/with/of the <NP>')
-      3. Formatting & typographic emphasis (Title-Case collocations, quotes, bold/code, acronyms)
-      4. Cross-chunk distributional frequency (C-Value collocation scoring)
-      5. Structured tables and numbered/purpose-clause instructions
-    """
-    phrase_scores: Counter[str] = Counter()
-    phrase_display: dict[str, str] = {}
-    phrase_types: dict[str, str] = {}
-    doc_freq: Counter[str] = Counter()
-    acronyms: dict[str, str] = {}
-    discovered_methods: list[dict[str, Any]] = []
-    part_of_pairs: list[tuple[str, str, str]] = []
-    relational_triples: list[tuple[str, str, str, str]] = []
-    table_entities: list[dict[str, Any]] = []
+    def __init__(self) -> None:
+        self.phrase_scores: Counter[str] = Counter()
+        self.phrase_display: dict[str, str] = {}
+        self.phrase_types: dict[str, str] = {}
+        self.doc_freq: Counter[str] = Counter()
+        self.acronyms: dict[str, str] = {}
+        self.discovered_methods: list[dict[str, Any]] = []
+        self.part_of_pairs: list[tuple[str, str, str]] = []
+        self.relational_triples: list[tuple[str, str, str, str]] = []
+        self.table_entities: list[dict[str, Any]] = []
 
-    def register_candidate(raw_phrase: str, weight: float, ctype: str = "COMPONENT") -> str:
+    def register_candidate(self, raw_phrase: str, weight: float, ctype: str = "COMPONENT") -> str:
         norm, disp = _clean_np(raw_phrase)
         if not norm or len(norm) < 3:
             return ""
@@ -313,72 +307,77 @@ def analyze_document_corpus(chunks: list[dict[str, Any]]) -> dict[str, Any]:
             disp = " ".join(disp.split()[:5])
         if all(w in _NON_ENTITY_WORDS for w in words):
             return ""
-        phrase_scores[norm] += weight
-        if norm not in phrase_display or (disp[0].isupper() and not phrase_display[norm][0].isupper()):
-            phrase_display[norm] = disp
-        phrase_types.setdefault(norm, ctype)
+        self.phrase_scores[norm] += weight
+        if norm not in self.phrase_display or (disp[0].isupper() and not self.phrase_display[norm][0].isupper()):
+            self.phrase_display[norm] = disp
+        self.phrase_types.setdefault(norm, ctype)
         return norm
 
-    for chunk in chunks:
-        text = chunk.get("text", "")
-        chunk_id = chunk["chunk_id"]
-        doc_name = chunk["doc_name"]
-        page_num = chunk.get("page_number", 1)
-        sec_title = chunk.get("section", "")
-        seen_in_chunk: set[str] = set()
+    def _extract_heading_concepts(self, sec_title: str, seen_in_chunk: set[str]) -> None:
+        if not sec_title:
+            return
+        clean_heading = _HEADING_PREFIX_RE.sub("", sec_title)
+        for seg in _HEADING_SPLIT_RE.split(clean_heading):
+            seg = seg.strip()
+            if len(seg) < 3:
+                continue
+            norm = self.register_candidate(seg, 4.5, "COMPONENT")
+            if norm:
+                seen_in_chunk.add(norm)
 
-        # Pass 1A: Section headings
-        if sec_title:
-            clean_heading = _HEADING_PREFIX_RE.sub("", sec_title)
-            for seg in _HEADING_SPLIT_RE.split(clean_heading):
-                seg = seg.strip()
-                if len(seg) < 3:
-                    continue
-                norm = register_candidate(seg, 4.5, "COMPONENT")
-                if norm:
-                    seen_in_chunk.add(norm)
-
-        # Pass 1B: Parenthetical acronyms & definitions
+    def _extract_acronyms(self, text: str, seen_in_chunk: set[str]) -> None:
         for m_acr in _ACRONYM_RE.finditer(text):
             full_name = m_acr.group(1).strip()
             short_code = m_acr.group(2).strip()
             norm, disp = _clean_np(full_name)
             if norm:
-                acronyms[short_code] = f"{disp} ({short_code})"
-                register_candidate(f"{disp} ({short_code})", 5.0, "COMPONENT")
+                self.acronyms[short_code] = f"{disp} ({short_code})"
+                self.register_candidate(f"{disp} ({short_code})", 5.0, "COMPONENT")
                 seen_in_chunk.add(norm)
 
+    def _extract_slot_phrases_and_relations(
+        self,
+        text: str,
+        chunk_id: str,
+        seen_in_chunk: set[str],
+    ) -> None:
         # Pass 1C: Determiner-bounded noun phrase slots ("the <NP> <prep/punct>")
         for m_det in _DET_SLOT_RE.finditer(text):
             cand_np = m_det.group(1).strip()
-            is_cap_or_num = any(
-                w[0].isupper() or any(c.isdigit() for c in w) for w in cand_np.split() if w
+            is_cap_or_num = bool(_HAS_DIGIT_RE.search(cand_np)) or any(
+                w[0].isupper() for w in cand_np.split()
             )
-            norm = register_candidate(cand_np, 3.2 if is_cap_or_num else 1.8, "COMPONENT")
+            norm = self.register_candidate(cand_np, 3.2 if is_cap_or_num else 1.8, "COMPONENT")
             if norm:
                 seen_in_chunk.add(norm)
 
         # Pass 1D: Prepositional relational bridges ("<NP1> of/to/into/onto/with the <NP2>")
         for m_pb in _PREP_BRIDGE_RE.finditer(text):
             raw_left, prep, raw_right = m_pb.group(1), m_pb.group(2).lower(), m_pb.group(3)
-            l_norm = register_candidate(raw_left, 2.5, "COMPONENT")
-            r_norm = register_candidate(raw_right, 2.5, "COMPONENT")
+            l_norm = self.register_candidate(raw_left, 2.5, "COMPONENT")
+            r_norm = self.register_candidate(raw_right, 2.5, "COMPONENT")
             if not (l_norm and r_norm and l_norm != r_norm):
                 continue
             seen_in_chunk.update((l_norm, r_norm))
-            l_disp, r_disp = phrase_display[l_norm], phrase_display[r_norm]
+            l_disp, r_disp = self.phrase_display[l_norm], self.phrase_display[r_norm]
             if prep == "of":
-                part_of_pairs.append((l_disp, r_disp, chunk_id))
+                self.part_of_pairs.append((l_disp, r_disp, chunk_id))
             elif (rel_type := _PREP_RELATION_MAP.get(prep)):
-                relational_triples.append((l_disp, rel_type, r_disp, chunk_id))
+                self.relational_triples.append((l_disp, rel_type, r_disp, chunk_id))
 
-        # Pass 1E: Purpose clauses & procedures ("To <verb> <goal>, ...")
+    def _extract_purpose_methods(
+        self,
+        text: str,
+        chunk_id: str,
+        doc_name: str,
+        page_num: int,
+    ) -> None:
         for m_mp in _METHOD_PURPOSE_RE.finditer(text):
             norm, disp = _clean_np(m_mp.group(1).strip())
             if norm and " " in norm:
-                phrase_types[norm] = "PROCEDURE_STEP"
-                register_candidate(disp, 3.8, "PROCEDURE_STEP")
-                discovered_methods.append(
+                self.phrase_types[norm] = "PROCEDURE_STEP"
+                self.register_candidate(disp, 3.8, "PROCEDURE_STEP")
+                self.discovered_methods.append(
                     {
                         "label": f"Method: {disp}",
                         "chunk_id": chunk_id,
@@ -387,29 +386,56 @@ def analyze_document_corpus(chunks: list[dict[str, Any]]) -> dict[str, Any]:
                     }
                 )
 
-        # Pass 1F: Multi-word Title-Case & alphanumeric collocations
+    def _extract_collocations(self, text: str, seen_in_chunk: set[str]) -> None:
         for m_col in _COLLOCATION_RE.finditer(text):
             cand = m_col.group(1).strip()
-            norm = register_candidate(cand, 2.8 if _HAS_DIGIT_RE.search(cand) else 1.8, "COMPONENT")
+            norm = self.register_candidate(cand, 2.8 if _HAS_DIGIT_RE.search(cand) else 1.8, "COMPONENT")
             if norm:
                 seen_in_chunk.add(norm)
 
-        # Pass 1G: Structured Markdown table rows
-        table_entities.extend(_extract_table_row_entities(chunk))
+    def analyze_chunk(self, chunk: dict[str, Any]) -> None:
+        text = chunk.get("text", "")
+        chunk_id = chunk["chunk_id"]
+        seen_in_chunk: set[str] = set()
 
-        doc_freq.update(seen_in_chunk)
+        self._extract_heading_concepts(chunk.get("section", ""), seen_in_chunk)
+        self._extract_acronyms(text, seen_in_chunk)
+        self._extract_slot_phrases_and_relations(text, chunk_id, seen_in_chunk)
+        self._extract_purpose_methods(text, chunk_id, chunk["doc_name"], chunk.get("page_number", 1))
+        self._extract_collocations(text, seen_in_chunk)
+        self.table_entities.extend(_extract_table_row_entities(chunk))
+        self.doc_freq.update(seen_in_chunk)
 
-    top_concepts = _rank_salient_concepts(phrase_scores, phrase_display, phrase_types, doc_freq)
 
+def analyze_document_corpus(chunks: list[dict[str, Any]]) -> dict[str, Any]:
+    """Pass 1: Understand the uploaded document corpus without any domain-specific verb or noun lists.
+
+    Discovers entities, procedures, and relational bridges purely from:
+      1. Document structural headings (Section/Chapter topic noun phrases)
+      2. Determiner-Preposition grammatical slots ('the <NP> to/into/onto/with/of the <NP>')
+      3. Formatting & typographic emphasis (Title-Case collocations, quotes, bold/code, acronyms)
+      4. Cross-chunk distributional frequency (C-Value collocation scoring)
+      5. Structured tables and numbered/purpose-clause instructions
+    """
+    analyzer = _CorpusAnalyzer()
+    for chunk in chunks:
+        analyzer.analyze_chunk(chunk)
+
+    top_concepts = _rank_salient_concepts(
+        analyzer.phrase_scores,
+        analyzer.phrase_display,
+        analyzer.phrase_types,
+        analyzer.doc_freq,
+    )
     return {
         "document_count": len({c["doc_name"] for c in chunks}),
         "chunk_count": len(chunks),
-        "discovered_acronyms": acronyms,
+        "discovered_acronyms": analyzer.acronyms,
         "induced_domain_concepts": top_concepts,
-        "discovered_methods": discovered_methods,
-        "part_of_pairs": part_of_pairs,
-        "relational_triples": relational_triples,
-        "table_row_entities": table_entities,
+        "discovered_methods": analyzer.discovered_methods,
+        "part_of_pairs": analyzer.part_of_pairs,
+        "relational_triples": analyzer.relational_triples,
+        "table_row_entities": analyzer.table_entities,
     }
 
 
@@ -802,6 +828,73 @@ def _merge_agent_ontology(graph: _GraphBuilder, agent_ontology_path: Path) -> No
         ) from exc
 
 
+def _load_domain_profile_concepts(domain_profile_path: Path) -> list[dict[str, Any]]:
+    """Load and validate optional --domain-profile concepts, raising JsonLoadError on failure."""
+    custom_profile = load_json_object(
+        domain_profile_path,
+        "DOMAIN_PROFILE_NOT_FOUND",
+        f"Domain profile file not found: {domain_profile_path}",
+        "INVALID_DOMAIN_PROFILE",
+        f"Failed to load domain profile {domain_profile_path}",
+    )
+    extra_concepts = custom_profile.get("induced_domain_concepts", [])
+    if not isinstance(extra_concepts, list):
+        raise JsonLoadError(
+            "INVALID_DOMAIN_PROFILE",
+            f"Failed to load domain profile {domain_profile_path}: 'induced_domain_concepts' must be a list.",
+        )
+
+    validated_concepts: list[dict[str, Any]] = []
+    for item in extra_concepts:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("normalized"), str)
+            or not item["normalized"].strip()
+            or not isinstance(item.get("label"), str)
+            or not item["label"].strip()
+        ):
+            raise JsonLoadError(
+                "INVALID_DOMAIN_PROFILE",
+                (
+                    f"Failed to load domain profile {domain_profile_path}: "
+                    "each item in 'induced_domain_concepts' must be an object with non-empty string 'normalized' and 'label'."
+                ),
+            )
+        validated_concepts.append(
+            {
+                **item,
+                "normalized": item["normalized"].strip().lower(),
+                "label": item["label"].strip(),
+            }
+        )
+    return validated_concepts
+
+
+def _link_chunk_cross_references(
+    graph: _GraphBuilder,
+    sec_id: str,
+    chunk_id: str,
+    doc_name: str,
+    text: str,
+    section_code_map: dict[str, str],
+    figure_num_map: dict[str, str],
+) -> None:
+    """Add REFERENCES and DEPICTED_IN edges for explicit section/figure mentions in chunk text."""
+    for m_xref in _XREF_SEC_RE.finditer(text):
+        target_sec_code = m_xref.group(1)
+        target_sec_id = (
+            section_code_map.get(f"{doc_name}:{target_sec_code}")
+            or section_code_map.get(target_sec_code)
+        )
+        if target_sec_id:
+            graph.add_edge(sec_id, target_sec_id, "REFERENCES", weight=0.9, chunk_id=chunk_id)
+
+    for m_fref in _XREF_FIG_RE.finditer(text):
+        target_fig_id = figure_num_map.get(m_fref.group(1))
+        if target_fig_id:
+            graph.add_edge(sec_id, target_fig_id, "DEPICTED_IN", weight=0.9, chunk_id=chunk_id)
+
+
 def build_knowledge_graph(
     kb_id: str,
     store_dir: Path = DEFAULT_STORE_DIR,
@@ -846,49 +939,11 @@ def build_knowledge_graph(
 
     if domain_profile_path is not None:
         try:
-            custom_profile = load_json_object(
-                domain_profile_path,
-                "DOMAIN_PROFILE_NOT_FOUND",
-                f"Domain profile file not found: {domain_profile_path}",
-                "INVALID_DOMAIN_PROFILE",
-                f"Failed to load domain profile {domain_profile_path}",
+            corpus_profile["induced_domain_concepts"].extend(
+                _load_domain_profile_concepts(domain_profile_path)
             )
         except JsonLoadError as exc:
             return error_response(exc.exit_code, exc.error_code, exc.message, LOGGER)
-        extra_concepts = custom_profile.get("induced_domain_concepts", [])
-        if not isinstance(extra_concepts, list):
-            return error_response(
-                2,
-                "INVALID_DOMAIN_PROFILE",
-                f"Failed to load domain profile {domain_profile_path}: 'induced_domain_concepts' must be a list.",
-                LOGGER,
-            )
-        validated_concepts: list[dict[str, Any]] = []
-        for item in extra_concepts:
-            if (
-                not isinstance(item, dict)
-                or not isinstance(item.get("normalized"), str)
-                or not item["normalized"].strip()
-                or not isinstance(item.get("label"), str)
-                or not item["label"].strip()
-            ):
-                return error_response(
-                    2,
-                    "INVALID_DOMAIN_PROFILE",
-                    (
-                        f"Failed to load domain profile {domain_profile_path}: "
-                        "each item in 'induced_domain_concepts' must be an object with non-empty string 'normalized' and 'label'."
-                    ),
-                    LOGGER,
-                )
-            validated_concepts.append(
-                {
-                    **item,
-                    "normalized": item["normalized"].strip().lower(),
-                    "label": item["label"].strip(),
-                }
-            )
-        corpus_profile["induced_domain_concepts"].extend(validated_concepts)
 
     graph = _GraphBuilder()
     chunk_sec_ids, section_code_map, figure_num_map = _add_structural_nodes(graph, chunks, figures)
@@ -898,30 +953,21 @@ def build_knowledge_graph(
     prepared_concepts = _prepare_induced_concepts(induced_concepts)
 
     for chunk, sec_id in zip(chunks, chunk_sec_ids):
-        chunk_id = chunk["chunk_id"]
-        doc_name = chunk["doc_name"]
-        text = chunk.get("text", "")
-
         _extract_chunk_entities_and_relations(
             chunk=chunk,
             sec_id=sec_id,
             prepared_concepts=prepared_concepts,
             graph=graph,
         )
-
-        for m_xref in _XREF_SEC_RE.finditer(text):
-            target_sec_code = m_xref.group(1)
-            target_sec_id = (
-                section_code_map.get(f"{doc_name}:{target_sec_code}")
-                or section_code_map.get(target_sec_code)
-            )
-            if target_sec_id:
-                graph.add_edge(sec_id, target_sec_id, "REFERENCES", weight=0.9, chunk_id=chunk_id)
-
-        for m_fref in _XREF_FIG_RE.finditer(text):
-            target_fig_id = figure_num_map.get(m_fref.group(1))
-            if target_fig_id:
-                graph.add_edge(sec_id, target_fig_id, "DEPICTED_IN", weight=0.9, chunk_id=chunk_id)
+        _link_chunk_cross_references(
+            graph=graph,
+            sec_id=sec_id,
+            chunk_id=chunk["chunk_id"],
+            doc_name=chunk["doc_name"],
+            text=chunk.get("text", ""),
+            section_code_map=section_code_map,
+            figure_num_map=figure_num_map,
+        )
 
     if agent_ontology_path is not None:
         try:

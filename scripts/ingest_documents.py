@@ -35,7 +35,7 @@ from scripts import (
     DEFAULT_VECTOR_CONFIG_PATH,
     atomic_write_json,
     error_response,
-    load_manifest as _load_manifest,
+    load_manifest,
     load_vector_config,
     resolve_safe_kb_dir,
     save_manifest,
@@ -77,11 +77,6 @@ def compute_sha256(file_path: Path) -> str:
     """Compute hex SHA-256 digest of a file."""
     with file_path.open("rb") as fh:
         return hashlib.file_digest(fh, "sha256").hexdigest()
-
-
-def load_manifest(manifest_path: Path) -> dict[str, Any]:
-    """Load storage_manifest.json or return an initialized default structure."""
-    return _load_manifest(manifest_path, logger=LOGGER)
 
 
 def render_page_snapshot(
@@ -691,14 +686,14 @@ def _build_source_keys(candidate_files: list[Path], input_paths: list[Path]) -> 
 
 def _collect_input_files(
     input_paths: list[Path],
-) -> tuple[list[Path], list[str], Path | None]:
+) -> tuple[list[Path], list[str]]:
     """Expand input files and directories into supported candidates and skipped paths."""
     candidate_files: list[Path] = []
     skipped_unsupported: list[str] = []
 
     for path in input_paths:
         if not path.exists():
-            return [], [], path
+            raise FileNotFoundError(str(path))
         if path.is_dir():
             files = [child for child in sorted(path.rglob("*")) if child.is_file()]
         elif path.is_file():
@@ -711,7 +706,91 @@ def _collect_input_files(
             else:
                 skipped_unsupported.append(str(item))
 
-    return candidate_files, skipped_unsupported, None
+    return candidate_files, skipped_unsupported
+
+
+def _hash_candidate_files(
+    candidate_files: list[Path],
+    input_paths: list[Path],
+) -> tuple[dict[str, str], list[tuple[str, Path, str]], list[str]]:
+    """Stat and SHA-256 hash candidate files, separating readable files from empty/unreadable ones."""
+    candidate_hashes: dict[str, str] = {}
+    valid_files: list[tuple[str, Path, str]] = []
+    corrupted_files: list[str] = []
+
+    for source_key, fpath in _build_source_keys(candidate_files, input_paths):
+        try:
+            if fpath.stat().st_size == 0:
+                corrupted_files.append(f"{source_key} (zero-byte file)")
+                continue
+            file_sha = compute_sha256(fpath)
+        except OSError as exc:
+            LOGGER.warning("Unreadable document %s skipped: %s", source_key, exc)
+            corrupted_files.append(f"{source_key} ({exc})")
+            continue
+        candidate_hashes[source_key] = file_sha
+        valid_files.append((source_key, fpath, file_sha))
+
+    return candidate_hashes, valid_files, corrupted_files
+
+
+def _load_chunking_config(config_path: Path) -> tuple[int, int]:
+    """Load and validate (max_chunk_chars, chunk_overlap_chars) from vector_index_config.json."""
+    vector_cfg = load_vector_config(config_path, LOGGER)
+    raw_chunking_cfg = vector_cfg.get("chunking_strategy")
+    chunking_cfg = raw_chunking_cfg if isinstance(raw_chunking_cfg, dict) else {}
+    try:
+        raw_max = chunking_cfg.get("max_chunk_chars", 900)
+        raw_overlap = chunking_cfg.get("chunk_overlap_chars", 120)
+        if isinstance(raw_max, bool) or isinstance(raw_overlap, bool):
+            raise TypeError("chunking values must be integers, not booleans")
+        max_chars = int(raw_max)
+        overlap_chars = int(raw_overlap)
+    except (TypeError, ValueError) as exc:
+        LOGGER.warning("Could not parse chunking_strategy (%s); using defaults.", exc)
+        max_chars, overlap_chars = 900, 120
+    if max_chars <= 0 or overlap_chars < 0:
+        raise ValueError(
+            f"Invalid chunking config: max_chunk_chars={max_chars}, chunk_overlap_chars={overlap_chars}"
+        )
+    return max_chars, overlap_chars
+
+
+def _parse_valid_documents(
+    valid_files: list[tuple[str, Path, str]],
+    media_dir: Path,
+    max_chars: int,
+    overlap_chars: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, str], list[str], list[str]]:
+    """Parse each readable document into chunks/figures and isolate per-file parse failures."""
+    all_chunks: list[dict[str, Any]] = []
+    all_figures: list[dict[str, Any]] = []
+    ingested_hashes: dict[str, str] = {}
+    ingested_doc_names: list[str] = []
+    parse_corrupted: list[str] = []
+
+    for source_key, fpath, file_sha in valid_files:
+        parser_fn = _DOC_PARSERS[fpath.suffix.lower()]
+        try:
+            doc_chunks, doc_figures = parser_fn(
+                fpath,
+                media_dir,
+                max_chars,
+                overlap_chars,
+                source_key=source_key,
+                doc_sha=file_sha,
+            )
+            if not doc_chunks:
+                raise ValueError("No text chunks extracted.")
+            all_chunks.extend(doc_chunks)
+            all_figures.extend(doc_figures)
+            ingested_hashes[source_key] = file_sha
+            ingested_doc_names.append(fpath.name)
+        except Exception as exc:
+            LOGGER.warning("Corrupted or unreadable document %s skipped: %s", source_key, exc)
+            parse_corrupted.append(f"{source_key} ({exc})")
+
+    return all_chunks, all_figures, ingested_hashes, ingested_doc_names, parse_corrupted
 
 
 def ingest_documents(
@@ -730,9 +809,10 @@ def ingest_documents(
     except ValueError as exc:
         return error_response(2, "INVALID_KB_ID", str(exc), LOGGER)
 
-    candidate_files, skipped_unsupported, missing_path = _collect_input_files(input_paths)
-    if missing_path is not None:
-        return error_response(2, "FILE_NOT_FOUND", f"Input path does not exist: {missing_path}", LOGGER)
+    try:
+        candidate_files, skipped_unsupported = _collect_input_files(input_paths)
+    except FileNotFoundError as exc:
+        return error_response(2, "FILE_NOT_FOUND", f"Input path does not exist: {exc}", LOGGER)
 
     if not candidate_files:
         return error_response(
@@ -743,23 +823,7 @@ def ingest_documents(
             skipped_files=skipped_unsupported,
         )
 
-    candidate_hashes: dict[str, str] = {}
-    corrupted_files: list[str] = []
-    valid_files: list[tuple[str, Path, str]] = []
-
-    for source_key, fpath in _build_source_keys(candidate_files, input_paths):
-        try:
-            if fpath.stat().st_size == 0:
-                corrupted_files.append(f"{source_key} (zero-byte file)")
-                continue
-            file_sha = compute_sha256(fpath)
-        except OSError as exc:
-            LOGGER.warning("Unreadable document %s skipped: %s", source_key, exc)
-            corrupted_files.append(f"{source_key} ({exc})")
-            continue
-        candidate_hashes[source_key] = file_sha
-        valid_files.append((source_key, fpath, file_sha))
-
+    candidate_hashes, valid_files, corrupted_files = _hash_candidate_files(candidate_files, input_paths)
     if not valid_files:
         return error_response(
             4,
@@ -769,7 +833,7 @@ def ingest_documents(
             corrupted_files=corrupted_files,
         )
 
-    manifest = load_manifest(manifest_path)
+    manifest = load_manifest(manifest_path, LOGGER)
     chunks_path = kb_dir / "chunks.json"
 
     existing_entry = manifest.get("knowledge_bases", {}).get(resolved_kb_id)
@@ -791,55 +855,17 @@ def ingest_documents(
             "file_hashes": candidate_hashes,
         }
 
-    vector_cfg = load_vector_config(config_path, LOGGER)
-    raw_chunking_cfg = vector_cfg.get("chunking_strategy")
-    chunking_cfg = raw_chunking_cfg if isinstance(raw_chunking_cfg, dict) else {}
     try:
-        raw_max = chunking_cfg.get("max_chunk_chars", 900)
-        raw_overlap = chunking_cfg.get("chunk_overlap_chars", 120)
-        if isinstance(raw_max, bool) or isinstance(raw_overlap, bool):
-            raise TypeError("chunking values must be integers, not booleans")
-        max_chars = int(raw_max)
-        overlap_chars = int(raw_overlap)
-    except (TypeError, ValueError) as exc:
-        LOGGER.warning("Could not parse chunking_strategy (%s); using defaults.", exc)
-        max_chars, overlap_chars = 900, 120
-    if max_chars <= 0 or overlap_chars < 0:
-        return error_response(
-            2,
-            "INVALID_CONFIG",
-            f"Invalid chunking config: max_chunk_chars={max_chars}, chunk_overlap_chars={overlap_chars}",
-            LOGGER,
-        )
+        max_chars, overlap_chars = _load_chunking_config(config_path)
+    except ValueError as exc:
+        return error_response(2, "INVALID_CONFIG", str(exc), LOGGER)
 
     media_dir = kb_dir / "media"
     media_dir.mkdir(parents=True, exist_ok=True)
-
-    all_chunks: list[dict[str, Any]] = []
-    all_figures: list[dict[str, Any]] = []
-    ingested_hashes: dict[str, str] = {}
-    ingested_doc_names: list[str] = []
-
-    for source_key, fpath, file_sha in valid_files:
-        parser_fn = _DOC_PARSERS[fpath.suffix.lower()]
-        try:
-            doc_chunks, doc_figures = parser_fn(
-                fpath,
-                media_dir,
-                max_chars,
-                overlap_chars,
-                source_key=source_key,
-                doc_sha=file_sha,
-            )
-            if not doc_chunks:
-                raise ValueError("No text chunks extracted.")
-            all_chunks.extend(doc_chunks)
-            all_figures.extend(doc_figures)
-            ingested_hashes[source_key] = file_sha
-            ingested_doc_names.append(fpath.name)
-        except Exception as exc:
-            LOGGER.warning("Corrupted or unreadable document %s skipped: %s", source_key, exc)
-            corrupted_files.append(f"{source_key} ({exc})")
+    all_chunks, all_figures, ingested_hashes, ingested_doc_names, parse_corrupted = (
+        _parse_valid_documents(valid_files, media_dir, max_chars, overlap_chars)
+    )
+    corrupted_files.extend(parse_corrupted)
 
     if not all_chunks:
         return error_response(
